@@ -80,15 +80,23 @@ class LLMClient:
     def __init__(self, providers: list[tuple[str, str, ProviderFactory]] | None = None):
         if providers is None:
             s = get_settings()
-            providers = []
+            gemini_providers: list[tuple[str, str, ProviderFactory]] = []
+            groq_providers: list[tuple[str, str, ProviderFactory]] = []
             if s.gemini_api_key:
-                providers.append(("gemini", s.gemini_model, _gemini_factory(s, s.gemini_model)))
-                # a second Gemini model has its own free-tier quota, so try it before Groq
+                gemini_providers.append(("gemini", s.gemini_model, _gemini_factory(s, s.gemini_model)))
+                # a second Gemini model has its own free-tier quota
                 if s.gemini_fallback_model and s.gemini_fallback_model != s.gemini_model:
-                    providers.append(("gemini-lite", s.gemini_fallback_model,
-                                      _gemini_factory(s, s.gemini_fallback_model)))
+                    gemini_providers.append(("gemini-lite", s.gemini_fallback_model,
+                                             _gemini_factory(s, s.gemini_fallback_model)))
             if s.groq_api_key:
-                providers.append(("groq", s.groq_model, _groq_factory(s)))
+                groq_providers.append(("groq", s.groq_model, _groq_factory(s)))
+            pref = (s.llm_provider or "groq").strip().lower()
+            if pref == "groq":
+                providers = groq_providers
+            elif pref == "gemini":
+                providers = gemini_providers + groq_providers
+            else:
+                providers = groq_providers + gemini_providers
         self.providers = providers
         self._cache: dict[str, BaseChatModel] = {}
         # provider -> time until which it is skipped after a rate-limit (free tiers reset per minute)
@@ -113,7 +121,9 @@ class LLMClient:
         attempts: list[dict] = []
         now = time.monotonic()
         ready = [p for p in self.providers if self._cooldown.get(p[0], 0) <= now]
-        for name, model_name, factory in ready or self.providers:
+        if not ready:
+            raise LLMUnavailable("all providers in rate-limit cooldown")
+        for name, model_name, factory in ready:
             t0 = time.perf_counter()
             try:
                 model = self._model(name, factory)

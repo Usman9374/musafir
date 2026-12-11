@@ -35,6 +35,33 @@ AIRPORT_FOR = {"hunza": "gilgit", "gilgit": "gilgit", "passu": "gilgit", "fairy 
                "skardu": "skardu", "shigar": "skardu", "khaplu": "skardu", "deosai": "skardu",
                "chitral": "chitral"}
 
+GUIDE_PLACES: dict[str, set[str]] = {
+    "hunza.md": {"hunza", "passu", "attabad lake", "sost", "khunjerab pass"},
+    "skardu.md": {"skardu", "deosai", "shigar", "khaplu"},
+    "naran_kaghan.md": {"naran", "kaghan", "shogran", "balakot", "babusar top"},
+    "swat.md": {"swat", "kalam", "malam jabba"},
+    "murree.md": {"murree", "nathia gali"},
+    "gilgit_fairy_meadows.md": {"gilgit", "fairy meadows", "chilas"},
+    "islamabad.md": {"islamabad", "rawalpindi"},
+}
+MOUNTAIN_GUIDES = {"seasonal_closures.md", "kkh_road_safety.md"}
+
+
+def _is_mountain_trip(c: Constraints) -> bool:
+    return bool(c.closures) or any(
+        _key(d) in PROFILES or ((lookup_place(d) or {}).get("lat", 0) >= 34.0)
+        for d in c.destinations
+    )
+
+
+def _is_relevant_source(src: str, c: Constraints) -> bool:
+    if src in GUIDE_PLACES:
+        trip_places = {_key(x) for x in ([c.origin] + c.destinations) if x}
+        return bool(GUIDE_PLACES[src] & trip_places)
+    if src in MOUNTAIN_GUIDES:
+        return _is_mountain_trip(c)
+    return True
+
 # What to do in each place. Activity keys are priced by estimate_budget.
 PROFILES: dict[str, dict[str, Any]] = {
     "hunza": {
@@ -279,10 +306,16 @@ def _llm_meta(res: LLMResult) -> dict:
     return {"provider": res.provider, "model": res.model, "latency_ms": res.latency_ms, "attempts": res.attempts}
 
 
-def fill_defaults(c: Constraints, prefs: dict[str, Any], today: date | None = None) -> tuple[Constraints, list[str]]:
+def fill_defaults(
+    c: Constraints,
+    prefs: dict[str, Any],
+    today: date | None = None,
+    explicit: set[str] | None = None,
+) -> tuple[Constraints, list[str]]:
     """Apply saved preferences and sensible defaults; return the list of missing required fields."""
     today = today or date.today()
     c = c.model_copy(deep=True)
+    explicit = explicit or set()
     notes: list[str] = []
     if not c.origin:
         c.origin = (prefs.get("home_city") or DEFAULT_ORIGIN).title()
@@ -293,7 +326,7 @@ def fill_defaults(c: Constraints, prefs: dict[str, Any], today: date | None = No
     if c.transport_mode is None:
         c.transport_mode = prefs.get("transport_mode") or "own_car"
         notes.append(f"Transport: {c.transport_mode.replace('_', ' ')}{' (saved preference)' if prefs.get('transport_mode') else ' (default)'}.")
-    if c.travellers == 1 and prefs.get("travellers"):
+    if c.travellers == 1 and "travellers" not in explicit and prefs.get("travellers"):
         c.travellers = int(prefs["travellers"])
         notes.append(f"Travellers: {c.travellers} (saved preference).")
     if prefs.get("interests"):
@@ -422,10 +455,16 @@ def build_sub_goals(c: Constraints) -> list[dict]:
             "args": {"query": f"{d} where to stay, main sights, best time to visit, how to get there", "k": 4},
             "status": "pending",
         })
+    mountain_trip = _is_mountain_trip(c)
+    safety_query = (
+        f"road safety, seasonal closures and drive times to {', '.join(c.destinations)} in month {c.start_date[5:7]}"
+        if mountain_trip
+        else "travel essentials, packing and general road safety"
+    )
     goals.append({
         "id": "knowledge:safety", "kind": "knowledge", "tool": "search_travel_knowledge",
-        "description": "Look up road safety and seasonal closures for this trip",
-        "args": {"query": f"road safety, seasonal closures and drive times to {', '.join(c.destinations)} in month {c.start_date[5:7]}", "k": 3},
+        "description": "Look up road safety and seasonal closures for this trip" if mountain_trip else "Look up general travel essentials and road safety",
+        "args": {"query": safety_query, "k": 3},
         "status": "pending",
     })
     goals.append({
@@ -926,11 +965,19 @@ def build_itinerary(state: dict) -> dict:
             x["notes"].append(f"Weather warning on a travel day: {x['weather']['travel_warning']}. Check road status before leaving.")
 
     limitations = list(sk["limitations"]) + list(state.get("limitations", []))
+    sources = sorted({
+        s for k, v in obs.items() if k.startswith("knowledge:")
+        for s in v.get("sources", []) if _is_relevant_source(s, c)
+    })
     for d in c.destinations:
-        off = PROFILES.get(_key(d), {}).get("off_season")
+        dk = _key(d)
+        has_local_guide = any(src in GUIDE_PLACES and dk in GUIDE_PLACES[src] for src in sources)
+        if not has_local_guide and dk not in PROFILES:
+            limitations.append(f"No local destination guide for {d} in the knowledge base; general estimates and live route/weather data were used.")
+        off = PROFILES.get(dk, {}).get("off_season")
         if off and month in off["months"]:
             limitations.append(off["note"])
-        src = weather_src.get(_key(d))
+        src = weather_src.get(dk)
         if src == "unavailable" or not src:
             limitations.append(f"Weather for {d} was unavailable; no forecast is shown rather than a guess.")
         elif src.startswith("open-meteo-archive"):
@@ -938,7 +985,6 @@ def build_itinerary(state: dict) -> dict:
     for rid, r in obs.items():
         if rid.startswith("route:") and r.get("source") == "fallback":
             limitations.append(f"Live routing was unavailable for {rid[6:].replace('>', ' -> ')}; cached distances used.")
-    sources = sorted({s for k, v in obs.items() if k.startswith("knowledge:") for s in v.get("sources", [])})
     geometry, points = _map_data(state, c)
     dest_names = " and ".join(c.destinations)
     title = f"{c.origin} to {dest_names}, {c.days} days"
@@ -977,18 +1023,25 @@ def _meals(day: dict, prof: dict) -> list[str]:
 def _map_data(state: dict, c: Constraints) -> tuple[list[list[float]], list[dict]]:
     obs = state["observations"]
     geometry: list[list[float]] = []
-    for leg in resolved_legs(state):
+    obs_coords: dict[str, dict[str, Any]] = {}
+    legs = resolved_legs(state)
+    for leg in legs:
         r = obs.get(leg.get("id") or "", {})
         geometry += r.get("geometry", [])
+        for role, field in (("origin", "from"), ("destination", "to")):
+            pt = r.get(role) or {}
+            if pt.get("lat") is not None and pt.get("lon") is not None and leg.get(field):
+                obs_coords.setdefault(_key(leg[field]), pt)
     for leg in resolved_return(state):
         geometry += obs.get(leg["id"], {}).get("geometry", [])
     points = []
-    names = [c.origin] + [l["to"] for l in resolved_legs(state)]
-    for i, n in enumerate(dict.fromkeys(x.title() for x in names)):
-        p = lookup_place(n)
-        if p:
-            kind = "origin" if i == 0 else ("destination" if _key(n) in [_key(d) for d in c.destinations] else "stopover")
-            points.append({"name": p["name"], "lat": p["lat"], "lon": p["lon"], "kind": kind})
+    names = [c.origin] + [l["to"] for l in legs]
+    dest_keys = {_key(d) for d in c.destinations}
+    for i, n in enumerate(dict.fromkeys(x.title() for x in names if x)):
+        p = lookup_place(n) or obs_coords.get(_key(n))
+        if p and p.get("lat") is not None and p.get("lon") is not None:
+            kind = "origin" if i == 0 else ("destination" if _key(n) in dest_keys else "stopover")
+            points.append({"name": p.get("name") or n, "lat": p["lat"], "lon": p["lon"], "kind": kind})
     return geometry, points
 
 
@@ -1018,11 +1071,13 @@ def enrich_with_llm(itin: dict, state: dict) -> tuple[dict, dict]:
         system, _, _ = load_prompt()
         slim = [{k: d[k] for k in ("day", "date", "kind", "title", "from_place", "to_place", "drive_hours", "stops", "weather")}
                 | {"activities": [a["name"] for a in d["activities"]]} for d in itin["days"]]
+        c_obj = Constraints(**state["constraints"])
         knowledge = []
         for k, v in state["observations"].items():
             if k.startswith("knowledge:"):
                 for r in v.get("results", [])[:3]:
-                    knowledge.append(f"[{r['source']}] {r['text'][:500]}")
+                    if _is_relevant_source(r["source"], c_obj):
+                        knowledge.append(f"[{r['source']}] {r['text'][:500]}")
         tos = [{"topic": t["topic"], "a": t["option_a"], "b": t["option_b"], "recommendation": t["recommendation"],
                 "cost_difference_pkr": t.get("cost_difference_pkr")} for t in itin["trade_offs"]]
         data, res = get_llm().invoke_json(system, ENRICH_INSTRUCTIONS.format(

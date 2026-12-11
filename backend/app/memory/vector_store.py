@@ -90,18 +90,21 @@ def ensure_ingested() -> None:
         ingest()
 
 
-def search(query: str, k: int = 4) -> list[dict[str, Any]]:
+def search(query: str, k: int = 4, min_score: float = 0.0) -> list[dict[str, Any]]:
     ensure_ingested()
     res = get_collection().query(query_texts=[query], n_results=k)
     out = []
     for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
+        score = round(1 - float(dist), 3)
+        if score < min_score:
+            continue
         out.append(
             {
                 "text": doc,
                 "source": meta["source"],
                 "section": meta["section"],
                 "title": meta["title"],
-                "score": round(1 - float(dist), 3),
+                "score": score,
             }
         )
     return out
