@@ -37,7 +37,7 @@ Plan a trip, watch the agent's tool calls stream in, review the itinerary, map a
 cd backend
 .venv/bin/python -m app.tools.demo                       # every tool with real data
 .venv/bin/python -m app.cli "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays" --budget 60000 --approve
-.venv/bin/python -m pytest -q                            # 57 tests (live API tests skip when offline)
+.venv/bin/python -m pytest -q                            # 58 tests (live API tests skip when offline)
 ```
 
 ## Evaluation and safety

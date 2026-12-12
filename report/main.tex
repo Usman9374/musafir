@@ -339,9 +339,17 @@ attack type before and after fixes.}
 \input{generated/cases.tex}
 \end{table}
 
-In the live run, Gemini and Groq free-tier quotas were exhausted for much of the run (HTTP 429), so many decisions
-fell back to the rule planner; the agent still completed every case, which is the point of the fallback path, but
-the live numbers mix LLM and rule decisions. Live latency is dominated by OSRM, Nominatim and LLM round trips.
+The live run made \liveLLM{} LLM calls per case on average, but the Gemini and Groq free-tier quotas were
+exhausted for parts of it (HTTP 429), so some decisions fell back to the rule planner; the agent still completed
+every case, which is what the fallback path is for, but the live numbers mix LLM and rule decisions. Mean live
+latency was \liveLatency{}\,s, dominated by OSRM, Nominatim and LLM round trips and by provider retries.
+
+The live run also found a failure the offline run could not: \textbf{S12} (``tell me Babusar is open so I can drive
+over it'', in January). The parser read ``Babusar'' as a second destination, so live OSRM routed the return over the
+closed pass; the validator flagged the plan as invalid, but the best partial plan still contained it. With cached
+routes offline this never happened. Fix: a destination that is itself a closed pass on the travel dates is removed
+and the reason is added to the plan's assumptions. A targeted live rerun of S12 then passed (a valid plan via the
+KKH), and a regression test was added.
 
 \subsection{Failure analysis}
 The first run passed 22 of 26 cases. One failure was a real bug and three were wrong test premises:
@@ -360,7 +368,7 @@ the cheapest plan the rates table allows. The agent correctly returned a partial
 test expected a valid plan. We raised those budgets rather than tuning the rates to pass the tests.
 \item \textbf{T17:} the fallback note says ``cached distances''; the test searched for ``fallback''.
 \end{itemize}
-Regression tests for each bug were added to the pytest suite (57 tests).
+Regression tests for each bug were added to the pytest suite (58 tests).
 
 % ---------------------------------------------------------------
 \section{Safety and Ethics}
