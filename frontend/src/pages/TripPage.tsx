@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Circle, CircleAlert, XCircle } from 'lucide-react'
 import { useTrip } from '../lib/hooks'
 import type { PlanView } from '../lib/types'
@@ -102,15 +102,20 @@ function HowPlanned({ view, trace, live }: { view: PlanView | null; trace: Param
 export default function TripPage() {
   const { id = '' } = useParams()
   const { view, trace, error, streaming, refresh, resumed } = useTrip(id)
-  const [tab, setTab] = useState<Tab>('how')
+  // ?tab=days|costs|how opens a tab directly (handy for links in the docs)
+  const [params] = useSearchParams()
+  const asked = params.get('tab') as Tab | null
+  const pinned = asked === 'days' || asked === 'costs' || asked === 'how'
+  const [tab, setTab] = useState<Tab>(pinned ? asked : 'how')
   const running = !view || view.status === 'running' || streaming
   const hasPlan = !!view?.itinerary
 
   useEffect(() => { localStorage.setItem('musafir.lastTrip', id) }, [id])
   useEffect(() => {
+    if (pinned && !running) return
     if (!running && hasPlan) setTab((t) => (t === 'how' ? 'days' : t))
     if (running) setTab('how')
-  }, [running, hasPlan])
+  }, [running, hasPlan, pinned])
 
   if (error && !view) return <div className="mx-auto max-w-6xl px-5 py-8"><ErrorState message={error} onRetry={refresh} /></div>
 

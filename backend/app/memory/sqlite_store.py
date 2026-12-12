@@ -15,6 +15,56 @@ from typing import Any
 from app.config import get_settings
 
 ALLOWED_PREFS = {"home_city", "stay_tier", "transport_mode", "travellers", "interests", "max_drive_hours"}
+STAY_TIERS = ("budget", "standard", "comfort", "luxury")
+TRANSPORT_MODES = ("own_car", "hired_car", "bus", "flight")
+
+
+def clean_preference(key: str, value: Any) -> Any:
+    """Check one preference value and return it normalised. Raises ValueError with a plain message."""
+    if key == "home_city":
+        if not isinstance(value, str):
+            raise ValueError("home_city must be text, like Islamabad")
+        v = " ".join(value.split())
+        if not 2 <= len(v) <= 60 or not all(ch.isalpha() or ch in " .'-" for ch in v):
+            raise ValueError("home_city must be a city name of 2 to 60 letters")
+        return v
+    if key == "stay_tier":
+        v = str(value).strip().lower()
+        if v not in STAY_TIERS:
+            raise ValueError(f"stay_tier must be one of {', '.join(STAY_TIERS)}")
+        return v
+    if key == "transport_mode":
+        v = str(value).strip().lower()
+        if v not in TRANSPORT_MODES:
+            raise ValueError(f"transport_mode must be one of {', '.join(TRANSPORT_MODES)}")
+        return v
+    if key == "travellers":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value:
+            raise ValueError("travellers must be a whole number")
+        if not 1 <= int(value) <= 20:
+            raise ValueError("travellers must be between 1 and 20")
+        return int(value)
+    if key == "max_drive_hours":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("max_drive_hours must be a number")
+        if not 1 <= value <= 16:
+            raise ValueError("max_drive_hours must be between 1 and 16")
+        return value
+    if key == "interests":
+        items = value.split(",") if isinstance(value, str) else value
+        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+            raise ValueError("interests must be a list of words, like scenic, food")
+        out: list[str] = []
+        for i in items:
+            i = i.strip().lower()
+            if i and i not in out:
+                if len(i) > 30:
+                    raise ValueError("each interest must be 30 characters or less")
+                out.append(i)
+        if not out or len(out) > 10:
+            raise ValueError("interests must have 1 to 10 items")
+        return out
+    raise ValueError(f"unknown preference key: {key}")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -94,7 +144,8 @@ class SQLiteStore:
         bad = set(prefs) - ALLOWED_PREFS
         if bad:
             raise ValueError(f"unknown preference keys: {sorted(bad)}; allowed: {sorted(ALLOWED_PREFS)}")
-        for k, v in prefs.items():
+        cleaned = {k: (None if v is None else clean_preference(k, v)) for k, v in prefs.items()}
+        for k, v in cleaned.items():
             if v is None:
                 self.delete_preference(user_id, k)
                 continue

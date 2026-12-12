@@ -8,6 +8,7 @@ with a best partial plan.
 """
 from __future__ import annotations
 
+import logging
 import operator
 import time
 from typing import Annotated, Any, TypedDict
@@ -21,12 +22,14 @@ from app.agents.guardrails import booking_note, check_input, scrub_output
 from app.agents.prompts import load_prompt
 from app.agents.validator import validate as validate_itinerary
 from app.config import get_settings
-from app.memory.sqlite_store import get_store
+from app.memory.sqlite_store import clean_preference, get_store
 from app.schemas import Constraints
 from app.tools import TOOLS_BY_NAME
 from app.tools.common import ToolError
 from app.tools.route import geocode
 from app.workflows.trace import event, llm_events
+
+log = logging.getLogger("musafir.graph")
 
 
 class TripState(TypedDict, total=False):
@@ -464,6 +467,14 @@ def finalize(state: TripState, config: RunnableConfig) -> dict:
         prefs["home_city"] = c["origin"]
     if c.get("preferences"):
         prefs["interests"] = c["preferences"]
+    # keep only values that pass the memory checks, so a messy value never blocks the approval
+    ok = {}
+    for k, val in prefs.items():
+        try:
+            ok[k] = clean_preference(k, val)
+        except ValueError:
+            log.warning("not saving preference %s=%r: failed check", k, val)
+    prefs = ok
     if prefs:
         store.set_preferences(user, prefs, source="approved_trip")
     return {"status": "approved", "final_message": "Plan approved and saved. Remember: costs are estimates, nothing was booked.",

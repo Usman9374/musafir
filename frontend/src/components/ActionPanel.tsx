@@ -3,6 +3,7 @@ import { CheckCircle2, Construction, MessageSquare, SlidersHorizontal, ThumbsUp,
 import { api, type ReplanBody } from '../lib/api'
 import type { PlanView } from '../lib/types'
 import { clean, cn } from '../lib/utils'
+import { checkPlace, checkWhole, LIMITS } from '../lib/checks'
 import { Button, ErrorState, Input, Label, Select, Textarea } from './ui'
 
 type Mode = null | 'feedback' | 'change' | 'closure'
@@ -43,6 +44,9 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
   }
 
   const submitChange = () => {
+    const problem = checkWhole(budget, 'Budget', 0, LIMITS.maxBudget) || checkWhole(days, 'Days', 1, LIMITS.maxDays)
+      || checkWhole(travellers, 'People', 1, LIMITS.maxTravellers)
+    if (problem) { setErr(problem); return }
     const body: ReplanBody = {}
     if (budget && Number(budget) !== c?.budget_pkr) body.budget_pkr = Number(budget)
     if (days && Number(days) !== c?.days) body.days = Number(days)
@@ -59,7 +63,7 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
         <div className="font-medium text-amber-900">A couple of questions first</div>
         <ul className="mt-1 text-sm text-amber-900/80">{(view.interrupt.questions ?? []).map((q) => <li key={q}>{clean(q)}</li>)}</ul>
         <div className="mt-3 flex gap-2">
-          <Input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="From Islamabad, 4 days, PKR 70,000"
+          <Input maxLength={1000} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="From Islamabad, 4 days, PKR 70,000"
             onKeyDown={(e) => e.key === 'Enter' && answer.trim() && run('clarify', () => api.clarify(view.thread_id, answer.trim()))} />
           <Button loading={busy === 'clarify'} disabled={!answer.trim()} onClick={() => run('clarify', () => api.clarify(view.thread_id, answer.trim()))}>Send</Button>
         </div>
@@ -107,7 +111,7 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
           {mode === 'feedback' && (
             <div className="space-y-3">
               <Label>What should change?</Label>
-              <Textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Make it cheaper, only 4 days, we are 3 people" />
+              <Textarea rows={2} maxLength={1000} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Make it cheaper, only 4 days, we are 3 people" />
               <div className="flex gap-2">
                 <Button loading={busy === 'reject'} disabled={!feedback.trim()}
                   onClick={() => run('reject', () => api.approve(view.thread_id, 'reject', feedback.trim()))}>Replan</Button>
@@ -118,7 +122,7 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
           )}
           {mode === 'change' && (
             <div className="grid gap-3 sm:grid-cols-6">
-              <div className="sm:col-span-2"><Label>Budget (PKR)</Label><Input type="number" step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
+              <div className="sm:col-span-2"><Label>Budget (PKR)</Label><Input type="number" min={0} max={LIMITS.maxBudget} value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
               <div><Label>Days</Label><Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} /></div>
               <div><Label>People</Label><Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} /></div>
               <div>
@@ -148,7 +152,12 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
               </div>
               {closure === 'other' && <div className="min-w-48 flex-1"><Label>Road or pass</Label><Input value={closureOther} onChange={(e) => setClosureOther(e.target.value)} /></div>}
               <Button loading={busy === 'closure'} disabled={closure === 'other' && !closureOther.trim()}
-                onClick={() => run('closure', () => api.replan(view.thread_id, { road_closure: closure === 'other' ? closureOther.trim() : closure }))}>
+                onClick={() => {
+                  const road = closure === 'other' ? closureOther.trim() : closure
+                  const problem = checkPlace(road, 'Road name')
+                  if (problem) { setErr(problem); return }
+                  run('closure', () => api.replan(view.thread_id, { road_closure: road }))
+                }}>
                 Find another route
               </Button>
             </div>

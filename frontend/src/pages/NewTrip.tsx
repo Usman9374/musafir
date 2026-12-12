@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, ChevronDown, CloudSun, Map as MapIcon, ShieldCheck, Wallet, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAsync, useUser } from '../lib/hooks'
+import { checkTripForm, LIMITS } from '../lib/checks'
 import { cn, fmtDateTime, pkr } from '../lib/utils'
 import { Button, ErrorState, Input, Label, Select, StatusBadge } from '../components/ui'
 
@@ -66,6 +67,7 @@ export default function NewTrip() {
 
   const addDest = (v: string) => {
     const s = v.trim()
+    if (s && dests.length >= LIMITS.maxDestinations) { setError(`Pick at most ${LIMITS.maxDestinations} places to visit.`); setDestInput(''); return }
     if (s && !dests.some((d) => d.toLowerCase() === s.toLowerCase())) setDests([...dests, s])
     setDestInput('')
   }
@@ -73,6 +75,8 @@ export default function NewTrip() {
   async function submit(e?: React.FormEvent) {
     e?.preventDefault()
     if (effectiveGoal.length < 3) { setError('Tell us where you want to go, or fill in the details.'); return }
+    const problems = checkTripForm({ goal, origin, dests, days, budget, travellers, startDate })
+    if (problems.length) { setError(problems.join(' ')); setMore(true); return }
     setBusy(true)
     setError(null)
     try {
@@ -97,6 +101,7 @@ export default function NewTrip() {
           <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-lg shadow-slate-200/60 focus-within:border-accent-500">
             <textarea
               rows={2}
+              maxLength={2000}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
@@ -136,8 +141,8 @@ export default function NewTrip() {
                 <datalist id="places">{PLACES.map((p) => <option key={p} value={p} />)}</datalist>
                 <div><Label>Days</Label><Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} placeholder="5" /></div>
                 <div><Label>People</Label><Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} placeholder="1" /></div>
-                <div><Label>Budget (PKR)</Label><Input type="number" min={0} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="80000" /></div>
-                <div><Label>Start date</Label><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
+                <div><Label>Budget (PKR)</Label><Input type="number" min={0} max={LIMITS.maxBudget} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="80000" /></div>
+                <div><Label>Start date</Label><Input type="date" min={new Date().toLocaleDateString('en-CA')} value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
                 <div className="sm:col-span-2">
                   <Label>Hotels</Label>
                   <Select value={stay} onChange={(e) => setStay(e.target.value)}>

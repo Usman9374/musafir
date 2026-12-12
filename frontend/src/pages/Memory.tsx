@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Brain, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAsync, useUser } from '../lib/hooks'
+import { checkPreference } from '../lib/checks'
 import { fmtDateTime, titleCase } from '../lib/utils'
 import { Page } from '../components/Layout'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, Label, PageHeader, Select, Spinner } from '../components/ui'
@@ -35,6 +36,8 @@ export default function Memory() {
 
   async function save() {
     if (!editKey || !value.trim()) return
+    const problem = checkPreference(editKey, value)
+    if (problem) { setErr(problem); return }
     setSaving(true)
     setErr(null)
     try {

@@ -6,14 +6,17 @@ import json
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
 from app.agents.prompts import load_prompt
 from app.config import BACKEND_DIR, get_settings
 from app.memory.sqlite_store import ALLOWED_PREFS, get_store
-from app.schemas import ApproveRequest, ClarifyRequest, PlanRequest, PreferencesBody, ReplanRequest
+from app.schemas import (TRIP_ID_PATTERN, USER_ID_PATTERN, ApproveRequest, ClarifyRequest, PlanRequest,
+                         PreferencesBody, ReplanRequest)
 from app.tools import TOOLS
 from app.workflows.runner import Busy, NotFound, get_runner
 from app.workflows.trace import bus
@@ -32,6 +35,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+TripId = PathParam(..., pattern=TRIP_ID_PATTERN, description="trip id returned by POST /api/plan")
+UserId = Query("demo", pattern=USER_ID_PATTERN)
+OptUserId = Query(None, pattern=USER_ID_PATTERN)
+
+
+@app.exception_handler(RequestValidationError)
+async def readable_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Turn pydantic errors into one plain sentence the frontend can show as is."""
+    parts = []
+    for e in exc.errors():
+        where = ".".join(str(x) for x in e.get("loc", []) if x not in ("body", "query", "path"))
+        msg = str(e.get("msg", "invalid value")).removeprefix("Value error, ")
+        parts.append(f"{where}: {msg}" if where else msg)
+    return JSONResponse(status_code=422, content={"detail": "; ".join(parts), "errors": jsonable(exc.errors())})
+
+
+def jsonable(errors: list) -> list:
+    return json.loads(json.dumps(errors, default=str))
 
 
 def _view(tid: str) -> dict:
@@ -68,7 +91,8 @@ def list_tools() -> list[dict]:
 
 @app.post("/api/plan")
 def start_plan(body: PlanRequest) -> dict:
-    tid = get_runner().start(body.goal, body.user_id, body.constraints, sync=body.sync)
+    form = body.constraints.model_dump(exclude_none=True) if body.constraints else None
+    tid = get_runner().start(body.goal, body.user_id, form or None, sync=body.sync)
     out = {"thread_id": tid, "stream_url": f"/api/plan/{tid}/stream", "state_url": f"/api/plan/{tid}"}
     if body.sync:
         out["state"] = _view(tid)
@@ -76,19 +100,19 @@ def start_plan(body: PlanRequest) -> dict:
 
 
 @app.get("/api/plan/{tid}")
-def get_plan(tid: str, user_id: str | None = None) -> dict:
+def get_plan(tid: str = TripId, user_id: str | None = OptUserId) -> dict:
     _check_owner(tid, user_id)
     return _view(tid)
 
 
 @app.get("/api/plan/{tid}/trace")
-def get_trace(tid: str) -> list[dict]:
+def get_trace(tid: str = TripId) -> list[dict]:
     _view(tid)
     return get_runner().trace(tid)
 
 
 @app.get("/api/plan/{tid}/stream")
-async def stream(tid: str, request: Request, since: int = Query(0, ge=0)):
+async def stream(request: Request, tid: str = TripId, since: int = Query(0, ge=0)):
     """Server-sent events of live trace entries. Ends when the run pauses or finishes."""
     runner = get_runner()
     if not runner.exists(tid) and not bus.since(tid, 0):
@@ -121,7 +145,7 @@ async def stream(tid: str, request: Request, since: int = Query(0, ge=0)):
 
 
 @app.post("/api/plan/{tid}/approve")
-def approve(tid: str, body: ApproveRequest) -> dict:
+def approve(body: ApproveRequest, tid: str = TripId) -> dict:
     try:
         get_runner().resume(tid, {"action": body.action, "feedback": body.feedback}, expect="approval", sync=body.sync)
     except NotFound:
@@ -132,7 +156,7 @@ def approve(tid: str, body: ApproveRequest) -> dict:
 
 
 @app.post("/api/plan/{tid}/clarify")
-def clarify(tid: str, body: ClarifyRequest) -> dict:
+def clarify(body: ClarifyRequest, tid: str = TripId) -> dict:
     try:
         get_runner().resume(tid, {"answer": body.answer}, expect="clarification", sync=body.sync)
     except NotFound:
@@ -143,7 +167,7 @@ def clarify(tid: str, body: ClarifyRequest) -> dict:
 
 
 @app.post("/api/plan/{tid}/replan")
-def replan(tid: str, body: ReplanRequest) -> dict:
+def replan(body: ReplanRequest, tid: str = TripId) -> dict:
     change = body.model_dump(exclude_none=True, exclude={"sync", "note"})
     if not change:
         raise HTTPException(422, "nothing to change")
@@ -157,7 +181,7 @@ def replan(tid: str, body: ReplanRequest) -> dict:
 
 
 @app.get("/api/memory/preferences")
-def get_preferences(user_id: str = "demo") -> dict:
+def get_preferences(user_id: str = UserId) -> dict:
     return {"user_id": user_id, "preferences": get_store().get_preferences_detailed(user_id),
             "allowed_keys": sorted(ALLOWED_PREFS)}
 
@@ -172,18 +196,20 @@ def put_preferences(body: PreferencesBody) -> dict:
 
 
 @app.delete("/api/memory/preferences")
-def delete_preferences(user_id: str = "demo", key: str | None = None) -> dict:
+def delete_preferences(user_id: str = UserId, key: str | None = None) -> dict:
+    if key is not None and key not in ALLOWED_PREFS:
+        raise HTTPException(422, f"unknown preference key: {key}; allowed: {sorted(ALLOWED_PREFS)}")
     n = get_store().delete_preference(user_id, key)
     return {"deleted": n, **get_preferences(user_id)}
 
 
 @app.get("/api/trips")
-def trips(user_id: str = "demo") -> list[dict]:
+def trips(user_id: str = UserId) -> list[dict]:
     return get_store().list_trips(user_id)
 
 
 @app.get("/api/trips/{tid}")
-def trip(tid: str, user_id: str = "demo") -> dict:
+def trip(tid: str = TripId, user_id: str = UserId) -> dict:
     t = get_store().get_trip(tid)
     if not t or t["user_id"] != user_id:
         raise HTTPException(404, "trip not found")
@@ -191,8 +217,11 @@ def trip(tid: str, user_id: str = "demo") -> dict:
 
 
 @app.delete("/api/trips/{tid}")
-def delete_trip(tid: str, user_id: str = "demo") -> dict:
-    return {"deleted": get_store().delete_trip(tid, user_id)}
+def delete_trip(tid: str = TripId, user_id: str = UserId) -> dict:
+    n = get_store().delete_trip(tid, user_id)
+    if not n:
+        raise HTTPException(404, "trip not found")
+    return {"deleted": n}
 
 
 @app.get("/api/eval/results")
