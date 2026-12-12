@@ -30,10 +30,10 @@ This file is the roadmap for the build. Phases run in order, and n8n comes last.
 
 | Layer | Tech |
 |---|---|
-| Frontend | React, Vite, TypeScript, Tailwind CSS, shadcn/ui, Recharts, lucide-react, Leaflet with OpenStreetMap |
+| Frontend | React, Vite, TypeScript, Tailwind CSS v4 with shadcn-style components (`src/components/ui.tsx`), Recharts, lucide-react, Leaflet with OpenStreetMap |
 | Backend | Python 3.11+, FastAPI, Uvicorn |
 | Agent orchestration | LangGraph, with LangChain for model and tool bindings |
-| LLM | Gemini (primary), with automatic fallback to Groq |
+| LLM | Gemini 3.5 Flash (primary), Gemini 3.5 Flash-Lite, then Groq `openai/gpt-oss-120b` as fallbacks |
 | Weather | Open-Meteo forecast and geocoding API (no key) |
 | Routing | OSRM public server (no key), Nominatim for geocoding |
 | Budget | Our own Python cost calculator using a rates table |
@@ -96,6 +96,7 @@ Only the two LLM keys are needed. Everything else is keyless.
 GEMINI_API_KEY=
 GROQ_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 GROQ_MODEL=openai/gpt-oss-120b
 ```
 
@@ -251,14 +252,14 @@ GROQ_MODEL=openai/gpt-oss-120b
 - [x] rest endpoints
 
 ### Phase 3: Frontend
-- [ ] vite, react, tailwind, shadcn setup with white theme
-- [ ] new trip form
-- [ ] agent activity timeline
-- [ ] itinerary cards and leaflet map
-- [ ] budget charts with estimate badges
-- [ ] approval and replan panel
-- [ ] preferences and history page
-- [ ] evaluation page
+- [x] vite, react, tailwind setup with white theme (shadcn-style ui kit)
+- [x] new trip form
+- [x] agent activity timeline
+- [x] itinerary cards and leaflet map
+- [x] budget charts with estimate badges
+- [x] approval and replan panel
+- [x] preferences and history page
+- [x] evaluation page
 
 ### Phase 4: Evaluation, safety, report
 - [ ] 25 test cases

@@ -21,13 +21,23 @@ cp .env.example .env          # add GEMINI_API_KEY / GROQ_API_KEY
 
 Open http://localhost:8000/docs for Swagger. Without keys the agent still runs: a rule-based planner takes the LLM's place and the trace shows provider `rules`.
 
+## Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                   # http://localhost:5173 (backend must be on :8000)
+```
+
+Plan a trip, watch the agent's tool calls stream in, review the itinerary, map and budget, cut the budget or days, report a road closure, and approve. See [frontend/README.md](frontend/README.md).
+
 ## Try it from the terminal
 
 ```bash
 cd backend
 .venv/bin/python -m app.tools.demo                       # every tool with real data
 .venv/bin/python -m app.cli "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays" --budget 60000 --approve
-.venv/bin/python -m pytest -q                            # 49 tests (live API tests skip when offline)
+.venv/bin/python -m pytest -q                            # 51 tests (live API tests skip when offline)
 ```
 
 ## How the agent works
@@ -41,7 +51,7 @@ guard_input -> parse_goal -> load_memory -> (ask_clarification)? -> decompose
 ```
 
 - **Tools**: `get_route` (Nominatim + OSRM, mountain-road time correction, closures, cached fallback), `get_weather` (Open-Meteo), `estimate_budget` (rates table, always `is_estimate: true`), `search_travel_knowledge` (ChromaDB over `knowledge/guides`).
-- **LLM**: Gemini first, Groq on any error; every call's provider is logged.
+- **LLM**: Gemini 3.5 Flash first, then Gemini 3.5 Flash-Lite (separate free-tier quota), then Groq (`openai/gpt-oss-120b`) on any error. A provider that returns a rate limit is skipped for 60 s. Every call's provider is logged.
 - **Recovery**: HTTP retries with backoff, cached route fallback (flagged), tool failures become listed limitations, step and replan limits.
 - **Memory**: LangGraph state with a SQLite checkpointer per trip; long-term SQLite tables `users`, `preferences`, `trips`, `trip_versions`. Preferences are only saved when you set them or approve a trip that used them.
 - **Prompt**: `app/agents/prompts/v1.md`, version logged with every run.
