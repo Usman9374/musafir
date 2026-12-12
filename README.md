@@ -6,7 +6,7 @@ Give it a goal like *"5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortabl
 
 > All costs are **estimates**. Musafir never makes bookings or payments.
 
-See [PHASES.md](PHASES.md) for the build roadmap.
+**Full documentation with screenshots: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).** Build roadmap: [PHASES.md](PHASES.md).
 
 ## Backend quick start
 
@@ -16,6 +16,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env          # add GEMINI_API_KEY / GROQ_API_KEY
 .venv/bin/python -m scripts.ingest_knowledge
+.venv/bin/python -m scripts.seed_demo   # sample users, preferences and 10 trips (offline)
 .venv/bin/uvicorn app.main:app --reload
 ```
 
@@ -37,7 +38,7 @@ Plan a trip, watch the agent's tool calls stream in, review the itinerary, map a
 cd backend
 .venv/bin/python -m app.tools.demo                       # every tool with real data
 .venv/bin/python -m app.cli "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays" --budget 60000 --approve
-.venv/bin/python -m pytest -q                            # 58 tests (live API tests skip when offline)
+.venv/bin/python -m pytest -q                            # 90 tests (live API tests skip when offline)
 ```
 
 ## Evaluation and safety
