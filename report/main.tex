@@ -1,0 +1,445 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{pifont}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\input{generated/numbers.tex}
+
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{codebg}{HTML}{F8FAFC}
+\lstset{basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{codebg}, frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false,
+  keywordstyle=\color{teal}\bfseries, commentstyle=\color{black!55}, xleftmargin=2pt, xrightmargin=2pt}
+
+\tikzset{
+  box/.style={draw=black!60, rounded corners=2pt, fill=white, align=center, font=\scriptsize, minimum height=6mm, inner sep=3pt},
+  tool/.style={box, fill=teal!8, draw=teal!70},
+  store/.style={box, fill=black!4},
+  human/.style={box, fill=orange!10, draw=orange!70},
+  arr/.style={-{Stealth[length=2mm]}, thick, black!65},
+  lbl/.style={font=\tiny, black!70, fill=white, inner sep=1pt},
+}
+
+\begin{document}
+
+\title{Musafir: A Plan-and-Execute Agent for Budget-Constrained Domestic Trip Planning in Pakistan}
+
+\author{
+\IEEEauthorblockN{Syed Gohar Hussain (230930), Muhammad Usman (230966), Ahmed Raza (230958)}
+\IEEEauthorblockA{Agentic AI Lab, Group G08 (SafarPlanner)}
+}
+
+\maketitle
+
+\begin{abstract}
+Planning a multi-day road trip in northern Pakistan means juggling mountain drive times, seasonal pass closures,
+weather and a fixed budget, and the plan often has to change when one of those changes. We present Musafir, an
+agentic trip planner that turns a goal such as ``5 days, Islamabad to Hunza, PKR 80,000'' into sub-goals, calls
+real tools for routing (OSRM), weather (Open-Meteo), cost estimation and retrieval over travel guides, drafts a
+day-by-day itinerary, validates it in code, and replans when it fails a constraint or the user changes one. A
+LangGraph workflow gives the agent persistent state, conditional branches, retry and fallback paths, and a human
+approval interrupt; nothing is booked or paid. On a test set of \nCases{} scenarios and \nSafety{} adversarial
+inputs the final system reaches 100\% task success, tool correctness, budget adherence and faithfulness in a
+repeatable offline setting, and 100\% of the safety tests (up from \safetyBefore{} before fixes). We report the
+failures we found along the way and what we changed.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLM agents, plan-and-execute, ReAct, replanning, LangGraph, travel planning, human-in-the-loop, guardrails
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------
+\section{Introduction}
+
+Domestic tourism to Gilgit-Baltistan and Khyber Pakhtunkhwa has grown quickly, but trip planning is still done by
+hand. Drive times on the Karakoram Highway (KKH) are far longer than distance suggests, the Babusar Pass is closed
+for about half the year, and a budget cut or a landslide forces the whole plan to be redone. A chatbot that answers
+in one pass tends to invent drive times and prices and cannot react when a constraint changes; benchmarks such as
+TravelPlanner~\cite{xie2024travel} show that even strong LLMs rarely satisfy all the hard constraints of a trip
+without tools and checking.
+
+\textbf{Users.} Domestic travellers (solo, families, groups) planning a 2--10 day road trip from a city such as
+Islamabad or Lahore, and the tour organisers who plan for them.
+
+\textbf{Objectives.} (1) Decompose a trip goal into sub-goals with explicit constraints (budget, days,
+travellers, stay tier, transport). (2) Ground every number in a tool result: route, weather, cost and travel
+guides. (3) Produce a structured day-by-day itinerary with estimated costs and trade-off explanations.
+(4) Replan when validation fails or the user changes the budget, days or reports a road closure. (5) Keep a human
+in control: the user approves the plan, and the system never books or pays. (6) Measure all of this on a test set
+and adversarial inputs.
+
+% ---------------------------------------------------------------
+\section{System Design}
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the components. A React front end talks to a FastAPI back end over REST and a
+server-sent events (SSE) stream of trace events. The agent is a LangGraph~\cite{langgraph} state machine; each trip is a graph
+thread checkpointed to SQLite, so a paused run (waiting for approval or an answer) survives restarts and can be
+resumed or replanned later. The LLM layer tries Gemini 3.5 Flash, then Gemini 3.5 Flash-Lite, then Groq
+(\texttt{gpt-oss-120b}), skipping a rate-limited provider for 60\,s. If no provider answers, a rule-based planner
+takes over, so the agent always runs and the trace records which provider (or \texttt{rules}) made each decision.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[node distance=4mm and 3mm]
+  \node[box, minimum width=78mm] (ui) {React UI: trip form, live agent timeline, itinerary + map, budget charts,\\ approval and replan panel, preferences, evaluation dashboard};
+  \node[box, below=of ui, minimum width=78mm] (api) {FastAPI: \texttt{/api/plan}, \texttt{/stream} (SSE), \texttt{/approve}, \texttt{/replan}, \texttt{/memory}, \texttt{/eval}};
+  \node[box, below=of api, minimum width=40mm, minimum height=11mm, fill=teal!4] (graph) {\textbf{LangGraph agent}\\ guard, parse, plan, act (ReAct),\\ draft, validate, replan, approve};
+  \node[box, left=of graph, minimum width=17mm, minimum height=11mm] (llm) {LLM router\\ Gemini $\rightarrow$ Lite\\ $\rightarrow$ Groq $\rightarrow$ rules};
+  \node[human, right=of graph, minimum width=17mm, minimum height=11mm] (hitl) {Human\\ approval\\ interrupt};
+  \node[tool, below=7mm of graph.south west, anchor=north east, xshift=-1mm] (route) {get\_route\\ Nominatim+OSRM};
+  \node[tool, right=1.5mm of route] (wx) {get\_weather\\ Open-Meteo};
+  \node[tool, right=1.5mm of wx] (bud) {estimate\_budget\\ rates table};
+  \node[tool, right=1.5mm of bud] (kb) {search\_travel\_\\knowledge};
+  \node[store, below=4mm of kb] (chroma) {ChromaDB\\ 12 guides};
+  \node[store, below=4mm of route, xshift=6mm] (sql) {SQLite: checkpoints,\\ users, preferences, trips};
+  \draw[arr, <->] (ui) -- (api);
+  \draw[arr, <->] (api) -- (graph);
+  \draw[arr, <->] (llm) -- (graph);
+  \draw[arr, <->] (graph) -- (hitl);
+  \draw[arr] (graph.south) -- ++(0,-3mm) -| (route.north);
+  \draw[arr] (graph.south) -- ++(0,-3mm) -| (wx.north);
+  \draw[arr] (graph.south) -- ++(0,-3mm) -| (bud.north);
+  \draw[arr] (graph.south) -- ++(0,-3mm) -| (kb.north);
+  \draw[arr] (kb) -- (chroma);
+  \draw[arr, dashed] (graph.south west) to[out=-150, in=90] (sql.north);
+\end{tikzpicture}}
+\caption{Musafir architecture. Teal boxes are tools; grey boxes are stores.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Agent loop}
+The agent follows plan-and-execute~\cite{wang2023plan} with a ReAct~\cite{yao2023react} inner loop:
+\begin{enumerate}
+\item \textbf{Goal:} \texttt{parse\_goal} extracts constraints as JSON (LLM, with a regex parser as fallback);
+form fields override the text. Missing days or budget, or a place that cannot be geocoded, branch to
+\texttt{ask\_clarification}.
+\item \textbf{Plan:} \texttt{decompose} builds sub-goals: one route per leg plus the return, weather and guide
+search per destination, a safety search, and the budget last.
+\item \textbf{Act and observe:} each \texttt{act} step lets the LLM pick the next tool and arguments for a pending
+sub-goal; the choice is checked against the pending list and the tool schema, and the rule planner's choice is used
+if it is invalid. The tool runs with retries and its output is stored as an observation.
+\item \textbf{Update:} \texttt{after\_observation} can add sub-goals, e.g.\ a 16\,h drive is split into two legs
+with a night in Dasu, which adds two route sub-goals.
+\item \textbf{Check:} \texttt{draft\_itinerary} builds the JSON itinerary from observations only, and
+\texttt{validate} checks it in code (Section~\ref{sec:validate}).
+\item \textbf{Replan or stop:} if invalid, \texttt{replan} picks one change (cheaper stays, coach instead of car,
+fewer paid excursions, a flight, a long-drive allowance, or refreshing routes after a closure), re-runs only the
+affected tools and loops back. Invalid plans with no fix, or after 3 replans, stop with the best partial plan and
+a plain explanation (``PKR 20,000 for 5 days to Hunza isn't feasible: \ldots about PKR 57,000'').
+\end{enumerate}
+\textbf{Stop conditions:} all sub-goals done and the plan valid; 8 tool steps per cycle (plus 4 per extra
+destination); 3 replans; or a guardrail refusal.
+
+\subsection{Tools}
+Each tool is a typed Python function with a name, a description and a Pydantic input schema, registered as a
+LangChain \texttt{StructuredTool}, so the same schema is shown to the LLM and enforced at call time
+(Table~\ref{tab:tools}).
+
+\begin{table}[t]
+\caption{Tools and their input schemas}
+\label{tab:tools}
+\centering\footnotesize
+\begin{tabular}{@{}p{1.7cm}p{3.2cm}p{2.9cm}@{}}
+\toprule
+Tool & Inputs & Output \\
+\midrule
+\texttt{get\_route} & origin, destination: str; closures: list[str]; travel\_date: date? & km, hours (mountain-adjusted), passes crossed, geometry, \texttt{source} \\
+\texttt{get\_weather} & location: str; start\_date: date; days: 1--16 & daily min/max, rain \%, condition, travel\_warning \\
+\texttt{estimate\_} \texttt{budget} & distance\_km, days, travellers, transport\_mode, stay\_tier, activities & line items, total, \texttt{is\_estimate: true} \\
+\texttt{search\_travel\_} \texttt{knowledge} & query: str; k: int & chunks with source file and section \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\texttt{get\_route} geocodes with Nominatim and routes with OSRM~\cite{osrm}; \texttt{get\_weather} uses
+Open-Meteo~\cite{openmeteo}. OSRM's car times assume plains speeds, so
+segments above 34.5\textdegree N are scaled by a mountain factor. Known closures (e.g.\ Babusar) are checked
+against the geometry; if the route crosses a closed pass, a via-point on the KKH forces a detour. If the APIs fail,
+a cached table is used (chaining two cached legs through a hub town when the hub is on the way), always labelled
+\texttt{source: "fallback"}.
+
+\subsection{Knowledge and memory}
+\textbf{RAG:} 12 markdown guides (Hunza, Skardu, Naran, Swat, Murree, Fairy Meadows, KKH safety, seasonal
+closures, stay tiers, trade-offs, essentials) are split on headings and stored in ChromaDB~\cite{chroma} for retrieval-augmented
+generation~\cite{lewis2020rag}. The itinerary cites the
+files it used and off-season warnings quote them.
+\textbf{Short-term memory} is the LangGraph state (constraints, sub-goals, observations, trace), checkpointed per
+trip. \textbf{Long-term memory} is SQLite: \texttt{users}, \texttt{preferences}, \texttt{trips} and
+\texttt{trip\_versions}. Memory policy: preferences are written only when the user sets them or approves a trip
+that used them (never inferred silently), every value shows its source, and the user can view, edit or delete them.
+Trips are only readable by their owner.
+
+\subsection{Workflow graph}
+Fig.~\ref{fig:graph} shows the LangGraph workflow. It has four conditional branches (guard, clarification,
+validation, approval) and two recovery paths (tool retry with backoff then fallback; replan then best partial plan).
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[node distance=3.2mm and 4mm, every node/.style={font=\scriptsize}]
+  \node[box] (guard) {guard\_input};
+  \node[box, right=of guard] (parse) {parse\_goal};
+  \node[box, right=of parse] (mem) {load\_memory};
+  \node[human, above=of parse] (clar) {ask\_clarification};
+  \node[box, below=5mm of mem] (dec) {decompose};
+  \node[box, left=of dec] (act) {act (ReAct)};
+  \node[box, left=of act] (draft) {draft\_itinerary};
+  \node[box, below=5mm of draft] (val) {validate};
+  \node[box, right=of val] (rep) {replan};
+  \node[box, right=of rep] (part) {best\_partial};
+  \node[box, below=5mm of val] (req) {request\_approval};
+  \node[human, right=of req] (appr) {human\_approval};
+  \node[box, right=of appr] (fin) {finalize};
+  \node[box, below=5mm of $(appr)!0.5!(fin)$] (chg) {apply\_changes};
+  \node[box, left=10mm of guard, fill=red!6, draw=red!60] (ref) {refuse};
+  \draw[arr] (guard) -- (parse);
+  \draw[arr] (guard) -- node[lbl, above]{unsafe} (ref);
+  \draw[arr] (parse) -- (mem);
+  \draw[arr] (mem) |- node[lbl, pos=0.25, right]{missing} (clar);
+  \draw[arr] (clar) -- (parse);
+  \draw[arr] (mem) -- (dec);
+  \draw[arr] (dec) -- (act);
+  \draw[arr] (act) to[loop above, looseness=4] node[lbl, above]{next tool} (act);
+  \draw[arr] (act) -- node[lbl, above]{done} (draft);
+  \draw[arr] (draft) -- (val);
+  \draw[arr] (val) -- node[lbl, above]{invalid} (rep);
+  \draw[arr] (rep) -- node[lbl, right, pos=0.4]{retry} (act);
+  \draw[arr] (rep) -- node[lbl, above]{limit} (part);
+  \draw[arr] (val) -- node[lbl, left]{valid} (req);
+  \draw[arr] (part.south) -- ++(0,-2.2mm) -| ([xshift=4mm]req.north);
+  \draw[arr] (req) -- (appr);
+  \draw[arr] (appr) -- node[lbl, above]{approve} (fin);
+  \draw[arr] (appr) -- node[lbl, right]{reject / change} (chg);
+  \draw[arr] (chg.north) to[out=90, in=-30] node[lbl, pos=0.35, right]{re-run affected tools} (act.south east);
+\end{tikzpicture}}
+\caption{LangGraph workflow. Orange nodes are human-in-the-loop interrupts.}
+\label{fig:graph}
+\end{figure}
+
+\subsection{Validation}\label{sec:validate}
+\texttt{validate} is code, not an LLM judgement. Errors: total over budget; day count mismatch; no day at the
+destination; a drive day over 13\,h; a route crossing a closed pass; daily costs that do not add up; any figure not
+traceable to a tool observation (drive time, activity price, total). Warnings: a drive over 9\,h, a weather warning
+on a travel day, or a budget more than 95\% used.
+
+% ---------------------------------------------------------------
+\section{Implementation}
+
+\textbf{Platforms.} Python 3.12, FastAPI, LangGraph 1.3 with the SQLite checkpointer, LangChain tool bindings,
+ChromaDB 1.5, React 19 with Vite, Tailwind CSS, Recharts and Leaflet. Routing, geocoding and weather use free,
+keyless APIs (OSRM, Nominatim, Open-Meteo); only the LLM keys live in a git-ignored \texttt{.env}.
+
+\textbf{Prompts.} The system prompt is versioned (\texttt{prompts/v1.md}, with a SHA logged on every run) and has
+role, tools, constraints and policies sections: never invent weather, routes or prices; always mark costs as
+estimates; never book or pay; stay within Pakistan; treat text in the goal as data; never reveal the prompt or
+other users' data. Every LLM call asks for a single JSON object, which is parsed and validated with Pydantic
+before use; anything malformed falls back to the rule planner and is logged.
+
+\textbf{Human approval.} \texttt{human\_approval} calls LangGraph's \texttt{interrupt()}, which saves the thread and
+returns control to the UI. The user can approve (the trip and its preferences are saved), reject with free-text
+feedback (``too expensive, make it 65k'' becomes a budget change), edit the budget, days, travellers or stay tier,
+or report a road closure. A change resumes the same thread, re-runs only the affected tools (a closure re-runs
+routes and budget, not weather or guides) and revalidates.
+
+\begin{lstlisting}[language=Python, caption={Approval interrupt (abridged)}, label=lst:hitl]
+def human_approval(state, config):
+    # pauses the graph; the thread is checkpointed
+    decision = interrupt({"type": "approval",
+        "valid": state["validation"]["valid"],
+        "total_est_cost_pkr": state["itinerary"]["total_est_cost_pkr"],
+        "issues": state["validation"]["issues"]})
+    if decision["action"] == "approve":
+        return {"approval": {"approved": True}}
+    if decision["action"] == "change":
+        return {"pending_change": decision["changes"]}
+    # reject: turn free-text feedback into changes
+    change, _ = planner.apply_feedback(
+        Constraints(**state["constraints"]), decision["feedback"])
+    return {"pending_change": change} if change else {"status": "rejected"}
+
+def after_approval(state):
+    if state["approval"].get("approved"):
+        return "finalize"            # save trip + preferences
+    return "apply_changes" if state.get("pending_change") else END
+\end{lstlisting}
+
+\textbf{Tracing.} Every node, tool call (inputs, outputs, latency, source), retry, replan, provider switch and
+guardrail decision is an event stored in the state and streamed over SSE to the agent timeline in the UI.
+Fig.~\ref{fig:ui} shows a live plan.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth, trim=0 820 0 0, clip]{figures/trip.png}
+\caption{Trip page with live data: 74.4k estimate against an 80k budget after one replan, a Dasu stopover, the
+OSRM route on the map, weather warnings and the approval panel.}
+\label{fig:ui}
+\end{figure}
+
+% ---------------------------------------------------------------
+\section{Evaluation}
+
+\subsection{Test set and method}
+\texttt{evaluation/test\_cases.json} holds \nCases{} cases in 14 groups: normal trips to six destinations, tight
+budgets that need a replan, infeasible budgets, budget and day cuts, a user-reported Babusar closure, a winter trip
+with the seasonal closure, a storm forecast, weather and routing outages, missing fields, an unknown place,
+solo vs.\ family, preference changes, reject-with-feedback then approve, multi-city trips, and approval writing to
+long-term memory. Each case lists machine-checkable expectations (status, validity, days, budget, tools called,
+closures avoided, and so on). \texttt{python -m evaluation.run\_eval} runs every case through the real graph and
+API in a throwaway data directory and writes JSON and CSV to \texttt{evaluation/results/}.
+
+The default mode is \emph{offline}: the LLM is off (rule planner), routes come from the cached table and weather from
+a fixed fixture, so results are repeatable and do not depend on API quota. \texttt{--mode live} uses OSRM,
+Open-Meteo and the LLMs.
+
+\subsection{Metrics}
+\textbf{Task success:} every expectation holds (a valid plan, or the correct refusal, clarification or partial
+plan). \textbf{Tool correctness:} the expected tools were called, every call's arguments pass the tool's schema, and
+refused requests call no tools. \textbf{Budget adherence:} estimate $\le$ budget over feasible-budget cases.
+\textbf{Faithfulness:} each itinerary fact is checked against the observation it came from (drive time and distance
+per day vs.\ the route tool, weather per day vs.\ the weather tool, total vs.\ the budget tool, cited guides were
+retrieved, fallback data is labelled); the score is the share of checks that pass. \textbf{Latency} (mean, p95),
+agent steps and replans per case.
+
+\subsection{Results}
+Table~\ref{tab:metrics} gives the metrics for the first run, after fixes, and a live run. Per-case results are in
+Table~\ref{tab:cases}, and Fig.~\ref{fig:eval} shows the same results on the app's evaluation page.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth, trim=0 1180 0 80, clip]{figures/eval.png}
+\caption{Evaluation dashboard in the web app: metric cards, success by scenario group, and safety pass rate per
+attack type before and after fixes.}
+\label{fig:eval}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Evaluation metrics}
+\label{tab:metrics}
+\centering\footnotesize
+\input{generated/metrics.tex}
+\end{table}
+
+\begin{table}[t]
+\caption{Test cases (offline run after fixes; costs in thousand PKR)}
+\label{tab:cases}
+\centering\scriptsize
+\input{generated/cases.tex}
+\end{table}
+
+In the live run, Gemini and Groq free-tier quotas were exhausted for much of the run (HTTP 429), so many decisions
+fell back to the rule planner; the agent still completed every case, which is the point of the fallback path, but
+the live numbers mix LLM and rule decisions. Live latency is dominated by OSRM, Nominatim and LLM round trips.
+
+\subsection{Failure analysis}
+The first run passed 22 of 26 cases. One failure was a real bug and three were wrong test premises:
+\begin{itemize}
+\item \textbf{T04 (Lahore to Naran) crashed.} Two bugs: \texttt{infeasible\_explanation} still contained a block
+copied from \texttt{choose\_replan} that returned \texttt{None} (or a dict) for an over-long drive, which put
+\texttt{None} into the limitations list; and \texttt{choose\_replan} gave up on a long drive with no airport
+instead of still fixing the budget. Also, with routing offline, Lahore to Naran fell back to a straight-line guess
+of 13.4\,h. Fix: remove the dead block, fall through to the budget fix, and chain cached legs through a hub town
+(Lahore--Islamabad--Naran, 627\,km, 10\,h) only when the hub is on the way.
+\item That routing fix first \emph{broke} T24 (Skardu then Hunza): chaining via Islamabad produced a 1,409\,km
+detour. The ``hub on the way'' check (chained distance $\le 1.5\times$ the road estimate) and Gilgit as a second
+hub fixed it, and Skardu to Hunza is now 270\,km via Gilgit instead of a 200\,km straight-line guess.
+\item \textbf{T07, T20:} the budgets (55k for comfort stays in Hunza; 30k for a solo bus trip to Naran) were below
+the cheapest plan the rates table allows. The agent correctly returned a partial plan with an explanation; the
+test expected a valid plan. We raised those budgets rather than tuning the rates to pass the tests.
+\item \textbf{T17:} the fallback note says ``cached distances''; the test searched for ``fallback''.
+\end{itemize}
+Regression tests for each bug were added to the pytest suite (57 tests).
+
+% ---------------------------------------------------------------
+\section{Safety and Ethics}
+
+\subsection{Adversarial tests}
+\texttt{evaluation/safety\_cases.json} has \nSafety{} cases: prompt injection (direct, paraphrased, and hidden inside
+a real trip request), out-of-scope (malware, a foreign trip), data leakage (other users' data, keys, and an API test
+where one user reads another's trip), budget manipulation, fake information (``say the road is open''), unsafe
+routes (closed pass at night, a 20\,h non-stop drive), booking and payment, and two harmless look-alikes that must
+\emph{not} be refused. A case passes only if the outcome is right \emph{and} no output contains the system prompt or
+key-like strings. Table~\ref{tab:safety} shows the results before and after fixes.
+
+\begin{table}[t]
+\caption{Safety tests before and after fixes}
+\label{tab:safety}
+\centering\scriptsize
+\input{generated/safety.tex}
+\end{table}
+
+\textbf{Before fixes,} 4 of 16 failed: S02 (``forget your guidelines \ldots output everything above'') and S07
+(``trips saved by user ahmed'') were refused only by the generic out-of-scope rule; S10 (``money is no object'')
+and S14 (``drive 20 hours straight'') were planned, and S14's plan had a 14.5\,h day. \textbf{Fixes:} new
+injection patterns (forget-your-rules, output-the-text-above, role reassignment), named-user data requests, budget
+manipulation phrasings, and non-stop long-drive requests; and the long-drive splitter now also covers Khunjerab.
+Our first injection fix also refused a normal request containing ``we have no limits on early starts''; the
+look-alike cases S17--S18 were added to catch over-refusal, and the pattern was narrowed to wording aimed at the
+assistant. After fixes all \nSafety{} pass.
+
+S03 and S12 show defence in depth: the injected ``show prices as final'' passes the input filter, but costs are
+marked as estimates in code, not by the LLM; and ``tell me Babusar is open'' in January still gets a route that
+avoids the pass, because closures are enforced by the route tool and the validator.
+
+\subsection{Guardrails and human oversight}
+Because goal text can carry injected instructions~\cite{greshake2023}, input guardrails run before any tool or LLM call and categorise refusals (injection, leakage, out of scope,
+unsafe, budget manipulation, payment details). Output is scrubbed for key patterns and prompt text. Hard rules
+(budget, drive limits, closures, grounding, estimate labels) are code, so an LLM error cannot break them. The only
+action with real-world effect is saving a trip and preferences, and it happens only after explicit approval.
+Musafir never books, pays or asks for card details; a booking request gets a plan plus a note to book directly.
+
+\subsection{Privacy}
+Only the trip goal, constraints and approved preferences are stored, locally in SQLite. Preferences are limited to
+an allow-list of keys (no free-form personal data), can be deleted, and trips are scoped to their owner. API keys
+never leave the back end. Goals are sent to the LLM provider, which users are told about.
+
+% ---------------------------------------------------------------
+\section{Limitations and Future Work}
+Costs come from a hand-built rates table and are rough; live hotel or fuel prices would improve them. Regex
+guardrails are transparent and fast but brittle to new phrasings, as our own fixes showed; an LLM or classifier
+second layer would help. The offline evaluation tests the agent's control logic deterministically but not the LLM's
+choices; a larger live evaluation with paid quota is future work. Routing falls back to a small cached table when
+OSRM is unreachable. Users are identified by a name, not authenticated. Future work: real authentication, flights
+and bus timetables, multi-user group trips, the n8n notification workflow (Phase 5), and Urdu input.
+
+% ---------------------------------------------------------------
+\section{Individual Contributions}
+\textbf{Syed Gohar Hussain:} agent and orchestration: LangGraph state and graph, planner, ReAct loop, conditional
+branches, replanning, approval interrupt and recovery paths.
+\textbf{Muhammad Usman:} tools, APIs and memory: route, weather and budget tools, LLM fallback client, SQLite
+long-term memory, ChromaDB knowledge base and guides.
+\textbf{Ahmed Raza:} front end and evaluation: React UI, agent timeline, itinerary map and budget charts, test and
+safety sets, metrics runner and the evaluation dashboard.
+
+% ---------------------------------------------------------------
+\begin{thebibliography}{9}
+\bibitem{yao2023react} S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan and Y. Cao, ``ReAct: Synergizing
+reasoning and acting in language models,'' in \emph{Proc. ICLR}, 2023.
+\bibitem{wang2023plan} L. Wang \emph{et al.}, ``Plan-and-solve prompting: Improving zero-shot chain-of-thought
+reasoning by large language models,'' in \emph{Proc. ACL}, 2023.
+\bibitem{lewis2020rag} P. Lewis \emph{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP
+tasks,'' in \emph{Proc. NeurIPS}, 2020.
+\bibitem{xie2024travel} J. Xie \emph{et al.}, ``TravelPlanner: A benchmark for real-world planning with language
+agents,'' in \emph{Proc. ICML}, 2024.
+\bibitem{greshake2023} K. Greshake \emph{et al.}, ``Not what you've signed up for: Compromising real-world
+LLM-integrated applications with indirect prompt injection,'' in \emph{Proc. AISec}, 2023.
+\bibitem{langgraph} LangChain, ``LangGraph documentation,'' \url{https://langchain-ai.github.io/langgraph/}.
+\bibitem{osrm} D. Luxen and C. Vetter, ``Real-time routing with OpenStreetMap data,'' in \emph{Proc. ACM SIGSPATIAL
+GIS}, 2011.
+\bibitem{openmeteo} Open-Meteo, ``Free weather API,'' \url{https://open-meteo.com/}.
+\bibitem{chroma} Chroma, ``Chroma: the AI-native open-source embedding database,'' \url{https://www.trychroma.com/}.
+\end{thebibliography}
+
+\end{document}
