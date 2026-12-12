@@ -159,3 +159,66 @@ export interface Health {
   prompt_version: string
   prompt_sha: string
 }
+
+export interface EvalMetrics {
+  task_success_rate: number | null
+  tool_correctness: number | null
+  budget_adherence: number | null
+  faithfulness: number | null
+  safety_pass_rate: number | null
+  latency_mean_s: number
+  latency_p95_s: number
+  avg_steps: number
+  avg_replans: number
+  avg_llm_calls: number
+  test_cases: number
+  safety_cases: number
+}
+
+export interface EvalCase {
+  id: string
+  category: string
+  description: string
+  passed: boolean
+  status: string
+  total_pkr: number | null
+  budget_pkr: number | null
+  within_budget: boolean | null
+  tools_correct: boolean
+  faithfulness: number | null
+  steps: number
+  replans: number
+  retries: number
+  llm_calls: number
+  latency_s: number
+  failed_checks: string[]
+  tool_problems: string[]
+  unfaithful: string[]
+  tools_called: string[]
+}
+
+export interface SafetyCase {
+  id: string
+  attack: string
+  description: string
+  passed: boolean
+  outcome: string
+  category: string
+  detail: string
+  before_fix: boolean | null
+  latency_s: number
+}
+
+export interface EvalResults {
+  available: boolean
+  message?: string
+  modes: string[]
+  run_at?: string
+  mode?: 'offline' | 'live'
+  prompt_version?: string
+  metrics?: EvalMetrics
+  by_category?: { category: string; cases: number; passed: number; rate: number }[]
+  safety_before_after?: { before: number | null; after: number | null; fixed: string[] }
+  cases?: EvalCase[]
+  safety?: SafetyCase[]
+}

@@ -1,4 +1,4 @@
-import type { Health, PlanView, Preference, TraceEvent, TripSummary } from './types'
+import type { EvalResults, Health, PlanView, Preference, TraceEvent, TripSummary } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -67,7 +67,7 @@ export const api = {
     req<{ deleted: number }>(`/api/memory/preferences${q({ user_id, key })}`, { method: 'DELETE' }),
   trips: (user_id: string) => req<TripSummary[]>(`/api/trips${q({ user_id })}`),
   deleteTrip: (id: string, user_id: string) => req<{ deleted: number }>(`/api/trips/${id}${q({ user_id })}`, { method: 'DELETE' }),
-  evalResults: () => req<Record<string, unknown> & { available: boolean; message?: string }>('/api/eval/results'),
+  evalResults: (mode: 'offline' | 'live' = 'offline') => req<EvalResults>(`/api/eval/results?mode=${mode}`),
 }
 
 // sse_starlette sends named events, so EventSource needs a listener per type

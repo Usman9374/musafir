@@ -196,8 +196,11 @@ def delete_trip(tid: str, user_id: str = "demo") -> dict:
 
 
 @app.get("/api/eval/results")
-def eval_results() -> dict:
-    path: Path = BACKEND_DIR / "evaluation" / "results" / "latest.json"
+def eval_results(mode: str = Query("offline", pattern="^(offline|live)$")) -> dict:
+    """Results of `python -m evaluation.run_eval` (offline) or `--mode live`."""
+    results = BACKEND_DIR / "evaluation" / "results"
+    path: Path = results / ("latest.json" if mode == "offline" else "live.json")
+    modes = [m for m, f in (("offline", "latest.json"), ("live", "live.json")) if (results / f).exists()]
     if not path.exists():
-        return {"available": False, "message": "No evaluation run yet (phase 4)."}
-    return {"available": True, **json.loads(path.read_text())}
+        return {"available": False, "modes": modes, "message": f"No {mode} evaluation run yet."}
+    return {"available": True, "modes": modes, **json.loads(path.read_text())}
