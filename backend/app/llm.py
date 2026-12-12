@@ -46,12 +46,12 @@ class LLMResult:
 ProviderFactory = Callable[[], BaseChatModel]
 
 
-def _gemini_factory(s: Settings) -> ProviderFactory:
+def _gemini_factory(s: Settings, model: str) -> ProviderFactory:
     def make() -> BaseChatModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         return ChatGoogleGenerativeAI(
-            model=s.gemini_model,
+            model=model,
             google_api_key=s.gemini_api_key,
             timeout=s.llm_timeout_seconds,
             max_retries=0,
@@ -82,7 +82,11 @@ class LLMClient:
             s = get_settings()
             providers = []
             if s.gemini_api_key:
-                providers.append(("gemini", s.gemini_model, _gemini_factory(s)))
+                providers.append(("gemini", s.gemini_model, _gemini_factory(s, s.gemini_model)))
+                # a second Gemini model has its own free-tier quota, so try it before Groq
+                if s.gemini_fallback_model and s.gemini_fallback_model != s.gemini_model:
+                    providers.append(("gemini-lite", s.gemini_fallback_model,
+                                      _gemini_factory(s, s.gemini_fallback_model)))
             if s.groq_api_key:
                 providers.append(("groq", s.groq_model, _groq_factory(s)))
         self.providers = providers

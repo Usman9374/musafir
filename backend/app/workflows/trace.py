@@ -55,6 +55,10 @@ def llm_events(thread_id: str | None, node: str, meta: dict) -> list[dict]:
         out.append(event(thread_id, "llm", node, f"answered by {meta['provider']} in {meta.get('latency_ms')} ms",
                          provider=meta["provider"], model=meta.get("model"), latency_ms=meta.get("latency_ms")))
     else:
-        out.append(event(thread_id, "llm", node, "no LLM available, used the rule-based planner",
+        err = meta.get("llm_error", "")
+        why = ("every provider failed (rate limit or timeout)" if "all providers failed" in err
+               else "LLM answer could not be used" if err and "no LLM key" not in err
+               else "no LLM key configured")
+        out.append(event(thread_id, "llm", node, f"{why}, used the rule-based planner",
                          provider="rules", reason=meta.get("llm_error", "")[:160]))
     return out
