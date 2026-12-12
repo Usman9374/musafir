@@ -73,6 +73,6 @@ export const api = {
 // sse_starlette sends named events, so EventSource needs a listener per type
 export const EVENT_TYPES = [
   'run_start', 'guardrail', 'llm', 'provider_switch', 'node', 'memory', 'plan', 'thought', 'tool_call',
-  'tool_error', 'retry', 'recovery', 'limit', 'validation', 'replan', 'approval', 'human', 'paused',
+  'tool_error', 'retry', 'recovery', 'limit', 'validation', 'replan', 'approval', 'human', 'n8n_notify', 'paused',
   'run_end', 'error', 'status',
 ]

@@ -1,0 +1,82 @@
+{
+  "name": "musafir notify approved",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "musafir-notify",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000001",
+      "name": "Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        100
+      ],
+      "webhookId": "musafir-notify"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nconst cost = Number(body.total_estimate_pkr || 0).toLocaleString('en-US');\nconst text = [\n  `Musafir Trip Approved (${body.title || body.thread_id})`,\n  `User: ${body.user_id || 'demo'}`,\n  `Duration: ${body.days || '?'} days`,\n  `Estimated total: PKR ${cost}`,\n  `Summary: ${body.summary || 'Approved trip plan saved.'}`,\n  `View: http://localhost:5173/trip/${body.thread_id}`,\n  '',\n  'Note: All costs are estimates only. Musafir never makes bookings or payments.',\n].join('\\n');\n\nreturn [\n  {\n    json: {\n      ok: true,\n      thread_id: body.thread_id,\n      user_id: body.user_id || 'demo',\n      title: body.title || '',\n      total_estimate_pkr: body.total_estimate_pkr || 0,\n      formatted_message: text,\n    },\n  },\n];"
+      },
+      "id": "b1000001-0001-4000-8000-000000000002",
+      "name": "Format Approval Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b1000001-0001-4000-8000-000000000003",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        60,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Format Approval Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Approval Summary": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

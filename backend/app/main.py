@@ -6,6 +6,7 @@ import json
 import logging
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -78,8 +79,13 @@ def health() -> dict:
     _, version, sha = load_prompt()
     return {
         "status": "ok",
-        "llm": {"gemini": bool(s.gemini_api_key), "groq": bool(s.groq_api_key),
-                "mode": "llm" if s.has_llm else "rules (no keys set)"},
+        "llm": {
+            "gemini": bool(s.gemini_api_key) and (s.llm_provider or "").strip().lower() != "groq",
+            "groq": bool(s.groq_api_key),
+            "provider": s.llm_provider,
+            "mode": "llm" if s.has_llm else "rules (no keys set)",
+        },
+        "n8n": s.use_n8n,
         "prompt_version": version, "prompt_sha": sha,
     }
 
@@ -90,7 +96,21 @@ def list_tools() -> list[dict]:
 
 
 @app.post("/api/plan")
-def start_plan(body: PlanRequest) -> dict:
+def start_plan(body: PlanRequest, direct: bool = Query(False)) -> dict:
+    s = get_settings()
+    if s.use_n8n and s.n8n_trip_webhook and not direct:
+        payload = body.model_dump(exclude_none=True)
+        try:
+            resp = httpx.post(
+                s.n8n_trip_webhook,
+                json=payload,
+                timeout=max(s.http_timeout_seconds, 120.0),
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"n8n webhook unreachable: {exc}") from exc
+        if resp.status_code >= 400:
+            raise HTTPException(resp.status_code, resp.text or "n8n workflow failed")
+        return resp.json()
     form = body.constraints.model_dump(exclude_none=True) if body.constraints else None
     tid = get_runner().start(body.goal, body.user_id, form or None, sync=body.sync)
     out = {"thread_id": tid, "stream_url": f"/api/plan/{tid}/stream", "state_url": f"/api/plan/{tid}"}

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import logging
 import operator
+import re
 import time
 from typing import Annotated, Any, TypedDict
 
+import httpx
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
@@ -119,6 +121,11 @@ def parse_goal(state: TripState, config: RunnableConfig) -> dict:
             data[k] = v
     closed_notes = planner.drop_closed_destinations(data)
     explicit = [k for k, v in data.items() if v not in (None, "", [], 1) or (k == "travellers" and v != 1)]
+    if "travellers" not in explicit and (
+        "travellers" in (state.get("form_constraints") or {})
+        or re.search(r"\b(\d+\s*(?:people|persons?|travell?ers?|adults?|friends|of us|pax|members)|solo)\b", state["goal"], re.I)
+    ):
+        explicit.append("travellers")
     unknown = []
     for d in list(data["destinations"]):
         try:
@@ -141,7 +148,11 @@ def after_parse(state: TripState) -> str:
 def load_memory(state: TripState, config: RunnableConfig) -> dict:
     tid = _tid(config)
     prefs = get_store().get_preferences(state.get("user_id", "demo"))
-    c, missing = planner.fill_defaults(Constraints(**state["constraints"]), prefs)
+    c, missing = planner.fill_defaults(
+        Constraints(**state["constraints"]),
+        prefs,
+        explicit=set(state.get("explicit_fields") or []),
+    )
     evs = [event(tid, "memory", "load_memory", f"loaded {len(prefs)} saved preference(s)", preferences=prefs,
                  assumptions=c.assumptions, missing=missing)]
     data = c.model_dump()
@@ -477,9 +488,29 @@ def finalize(state: TripState, config: RunnableConfig) -> dict:
     prefs = ok
     if prefs:
         store.set_preferences(user, prefs, source="approved_trip")
+    evs = [event(tid, "node", "finalize", f"trip saved (version {v})", saved_preferences=prefs)]
+    s = get_settings()
+    if s.n8n_notify_webhook:
+        payload = {
+            "thread_id": tid or "local",
+            "user_id": user,
+            "title": itin.get("title"),
+            "summary": itin.get("summary"),
+            "total_estimate_pkr": itin.get("total_est_cost_pkr"),
+            "days": len(itin.get("days") or []),
+            "is_estimate": True,
+            "disclaimer": itin.get("disclaimer", "All costs are estimates. Musafir does not make bookings or payments."),
+        }
+        try:
+            resp = httpx.post(s.n8n_notify_webhook, json=payload, timeout=min(s.http_timeout_seconds, 5.0))
+            resp.raise_for_status()
+            evs.append(event(tid, "n8n_notify", "finalize", "notified n8n approval webhook", ok=True, status_code=resp.status_code))
+        except Exception as exc:
+            log.warning("n8n notify webhook failed for %s: %s", tid, exc)
+            evs.append(event(tid, "n8n_notify", "finalize", f"n8n notify failed (ignored): {type(exc).__name__}", ok=False, error=str(exc)[:160]))
+    evs.append(event(tid, "run_end", "finalize", "done", status="approved"))
     return {"status": "approved", "final_message": "Plan approved and saved. Remember: costs are estimates, nothing was booked.",
-            "trace": [event(tid, "node", "finalize", f"trip saved (version {v})", saved_preferences=prefs),
-                      event(tid, "run_end", "finalize", "done", status="approved")]}
+            "trace": evs}
 
 
 # ------------------------------------------------------------------ helpers

@@ -25,6 +25,7 @@ const META: Record<string, { icon: typeof Bot; color: string; label: string }> =
   replan: { icon: GitBranch, color: 'text-amber-700 bg-amber-50', label: 'Replan' },
   approval: { icon: Hand, color: 'text-violet-700 bg-violet-50', label: 'Approval' },
   human: { icon: Brain, color: 'text-emerald-700 bg-emerald-50', label: 'You' },
+  n8n_notify: { icon: RefreshCw, color: 'text-sky-700 bg-sky-50', label: 'n8n Notify' },
   paused: { icon: PauseCircle, color: 'text-slate-500 bg-slate-100', label: 'Paused' },
   run_end: { icon: Flag, color: 'text-slate-500 bg-slate-100', label: 'Done' },
   error: { icon: AlertOctagon, color: 'text-red-700 bg-red-50', label: 'Error' },

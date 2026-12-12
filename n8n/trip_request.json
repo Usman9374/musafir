@@ -1,0 +1,534 @@
+{
+  "name": "musafir trip request",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "musafir-trip",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        120
+      ],
+      "webhookId": "musafir-trip"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nreturn [\n  {\n    json: {\n      attempt: 0,\n      polls: 0,\n      backendUrl: 'http://127.0.0.1:8000',\n      requestBody: {\n        goal: body.goal,\n        user_id: body.user_id || 'demo',\n        ...(body.constraints ? { constraints: body.constraints } : {}),\n        sync: false,\n      },\n    },\n  },\n];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "Init Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.backendUrl }}/api/plan?direct=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "POST /api/plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -500,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Init Request').first().json;\nlet attempt = prev.attempt;\nlet requestBody = prev.requestBody;\nlet backendUrl = prev.backendUrl;\ntry {\n  const retryItem = $('Increment Attempt').first();\n  if (retryItem?.json && typeof retryItem.json.attempt === 'number') {\n    attempt = retryItem.json.attempt;\n  }\n} catch {\n  // first attempt\n}\nconst res = $input.first().json;\nreturn [\n  {\n    json: {\n      attempt,\n      polls: 0,\n      backendUrl,\n      requestBody,\n      thread_id: res.thread_id || '',\n      start_error: res.error ? String(res.error.message || res.error) : (res.detail || ''),\n    },\n  },\n];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000004",
+      "name": "Prepare Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-has-tid",
+              "leftValue": "={{ $json.thread_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000005",
+      "name": "Started?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "id": "a1000001-0001-4000-8000-000000000006",
+      "name": "Wait 5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        20
+      ],
+      "webhookId": "musafir-wait-5s"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.backendUrl }}/api/plan/{{ $json.thread_id }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000007",
+      "name": "GET /api/plan/{id}",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        20
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Wait 5s').first().json;\nconst polls = (state.polls || 0) + 1;\nconst res = $input.first().json;\nconst status = res.status || 'failed';\nconst valid = Boolean(res.validation && res.validation.valid);\nconst partial = Boolean(res.partial);\n\nlet outcome = 'retry_or_fail';\nif (status === 'running' && polls < 24) {\n  outcome = 'running';\n} else if (status === 'awaiting_approval') {\n  outcome = 'valid';\n} else if (status === 'refused' || status === 'needs_clarification') {\n  outcome = 'no_retry';\n}\n\nreturn [\n  {\n    json: {\n      attempt: state.attempt,\n      polls,\n      backendUrl: state.backendUrl,\n      requestBody: state.requestBody,\n      thread_id: res.thread_id || state.thread_id,\n      status,\n      valid,\n      partial,\n      outcome,\n      itinerary: res.itinerary || null,\n      message: res.message || null,\n      interrupt: res.interrupt || null,\n      validation: res.validation || null,\n    },\n  },\n];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000008",
+      "name": "Classify Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-running",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "running",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000009",
+      "name": "Still Running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        840,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-valid",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000010",
+      "name": "Valid Itinerary?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-noretry",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "no_retry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000011",
+      "name": "Refused or Clarify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-retry",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000012",
+      "name": "Attempt < 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nreturn [\n  {\n    json: {\n      attempt: (j.attempt || 0) + 1,\n      polls: 0,\n      backendUrl: j.backendUrl,\n      requestBody: j.requestBody,\n    },\n  },\n];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000013",
+      "name": "Increment Attempt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ thread_id: $json.thread_id, stream_url: '/api/plan/' + $json.thread_id + '/stream', status: $json.status, partial: $json.partial, itinerary: $json.itinerary, total_estimate_pkr: $json.itinerary?.total_est_cost_pkr ?? 0, message: $json.message || ($json.partial ? ($json.itinerary?.limitations?.[0] ?? null) : null), trip_url: 'http://localhost:5173/trip/' + $json.thread_id, is_estimate: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000014",
+      "name": "Respond 200 (Itinerary)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ thread_id: $json.thread_id, stream_url: '/api/plan/' + $json.thread_id + '/stream', status: $json.status, message: $json.message, interrupt: $json.interrupt, trip_url: 'http://localhost:5173/trip/' + $json.thread_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000015",
+      "name": "Respond 200 (Message)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'Trip planning failed after retries', thread_id: $json.thread_id || null, status: $json.status || 'failed', partial: $json.partial || false, message: $json.message || $json.start_error || 'Could not produce a valid itinerary within constraints.', attempts: $json.attempt }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000016",
+      "name": "Respond 502 (Failure)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Init Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init Request": {
+      "main": [
+        [
+          {
+            "node": "POST /api/plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /api/plan": {
+      "main": [
+        [
+          {
+            "node": "Prepare Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Poll State": {
+      "main": [
+        [
+          {
+            "node": "Started?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started?": {
+      "main": [
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attempt < 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s": {
+      "main": [
+        [
+          {
+            "node": "GET /api/plan/{id}",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/plan/{id}": {
+      "main": [
+        [
+          {
+            "node": "Classify Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Status": {
+      "main": [
+        [
+          {
+            "node": "Still Running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Running?": {
+      "main": [
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Valid Itinerary?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Itinerary?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 (Itinerary)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refused or Clarify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refused or Clarify?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 (Message)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attempt < 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attempt < 3?": {
+      "main": [
+        [
+          {
+            "node": "Increment Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 (Failure)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Attempt": {
+      "main": [
+        [
+          {
+            "node": "POST /api/plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

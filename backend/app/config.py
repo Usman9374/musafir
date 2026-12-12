@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     groq_api_key: str = ""
+    llm_provider: str = "groq"  # "groq" (Groq only), "gemini" (Gemini then Groq), or "auto" (Groq then Gemini)
     gemini_model: str = "gemini-3.5-flash"
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
     groq_model: str = "openai/gpt-oss-120b"
@@ -31,6 +32,11 @@ class Settings(BaseSettings):
     max_agent_steps: int = 8
     max_replans: int = 3
     max_tool_retries: int = 2
+
+    # n8n automation (Phase 5)
+    use_n8n: bool = False
+    n8n_trip_webhook: str = ""
+    n8n_notify_webhook: str = ""
 
     user_agent: str = "musafir-trip-planner/0.1 (student project)"
 
@@ -48,6 +54,8 @@ class Settings(BaseSettings):
 
     @property
     def has_llm(self) -> bool:
+        if (self.llm_provider or "").strip().lower() == "groq":
+            return bool(self.groq_api_key)
         return bool(self.gemini_api_key or self.groq_api_key)
 
 

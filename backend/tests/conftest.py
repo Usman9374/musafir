@@ -29,6 +29,9 @@ def tmp_data_dir(tmp_path, monkeypatch):
     from app.config import get_settings
 
     monkeypatch.setenv("MUSAFIR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("USE_N8N", "false")
+    monkeypatch.setenv("N8N_TRIP_WEBHOOK", "")
+    monkeypatch.setenv("N8N_NOTIFY_WEBHOOK", "")
     get_settings.cache_clear()
     yield tmp_path
     get_settings.cache_clear()
