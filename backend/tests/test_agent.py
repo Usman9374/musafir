@@ -307,3 +307,26 @@ def test_parse_rules():
     c = parse_goal_rules("Islamabad to Hunza 5 days for 3 people, 1.5 lakh, by bus, Babusar is closed")
     assert c.origin == "Islamabad" and c.destinations == ["Hunza"] and c.days == 5
     assert c.travellers == 3 and c.budget_pkr == 150000 and c.transport_mode == "bus" and c.closures == ["babusar"]
+
+
+def test_rate_limited_provider_is_skipped_for_a_while():
+    class _RateLimited:
+        calls = 0
+
+        def invoke(self, msgs):
+            _RateLimited.calls += 1
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    c = LLMClient([("gemini", "g", lambda: _RateLimited()), ("groq", "q", lambda: _Echo(AIMessage("ok")))])
+    assert c.invoke([]).provider == "groq"
+    assert c.invoke([]).provider == "groq"
+    assert _RateLimited.calls == 1  # second call skipped gemini during the cooldown
+
+
+def test_stale_default_assumptions_are_dropped():
+    from app.agents.planner import _current_assumptions
+    from app.schemas import Constraints
+
+    c = Constraints(transport_mode="bus", stay_tier="budget",
+                    assumptions=["Transport: own car (default).", "Stay tier: budget (default).", "No date given."])
+    assert _current_assumptions(c).assumptions == ["Stay tier: budget (default).", "No date given."]

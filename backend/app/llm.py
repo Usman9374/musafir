@@ -91,6 +91,8 @@ class LLMClient:
                 providers.append(("groq", s.groq_model, _groq_factory(s)))
         self.providers = providers
         self._cache: dict[str, BaseChatModel] = {}
+        # provider -> time until which it is skipped after a rate-limit (free tiers reset per minute)
+        self._cooldown: dict[str, float] = {}
 
     @property
     def available(self) -> bool:
@@ -109,7 +111,9 @@ class LLMClient:
         if not self.providers:
             raise LLMUnavailable("no LLM key configured")
         attempts: list[dict] = []
-        for name, model_name, factory in self.providers:
+        now = time.monotonic()
+        ready = [p for p in self.providers if self._cooldown.get(p[0], 0) <= now]
+        for name, model_name, factory in ready or self.providers:
             t0 = time.perf_counter()
             try:
                 model = self._model(name, factory)
@@ -125,6 +129,8 @@ class LLMClient:
                     {"provider": name, "ok": False, "latency_ms": ms, "error": _short(exc)}
                 )
                 log.warning("llm provider %s failed: %s", name, _short(exc))
+                if _is_rate_limit(exc):
+                    self._cooldown[name] = time.monotonic() + RATE_LIMIT_COOLDOWN_S
         raise LLMUnavailable(f"all providers failed: {attempts}")
 
     def invoke_json(self, system: str, user: str) -> tuple[dict, LLMResult]:
@@ -161,6 +167,14 @@ def extract_json(text: str) -> dict:
     if not isinstance(obj, dict):
         raise ValueError("json is not an object")
     return obj
+
+
+RATE_LIMIT_COOLDOWN_S = 60.0
+
+
+def _is_rate_limit(exc: Exception) -> bool:
+    text = f"{type(exc).__name__} {exc}"
+    return any(k in text for k in ("429", "RESOURCE_EXHAUSTED", "RateLimit", "rate limit"))
 
 
 def _short(exc: Exception) -> str:

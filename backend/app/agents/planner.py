@@ -263,6 +263,18 @@ def parse_goal(text: str) -> tuple[Constraints, dict]:
     return rules, meta
 
 
+def _current_assumptions(c: Constraints) -> Constraints:
+    """Drop default-value notes that a replan has since overridden (e.g. own car -> bus)."""
+    now = {"Transport:": (c.transport_mode or "").replace("_", " "), "Stay tier:": c.stay_tier or ""}
+    keep = []
+    for a in c.assumptions:
+        prefix = next((p for p in now if a.startswith(p)), None)
+        if prefix and not a[len(prefix):].strip().startswith(now[prefix]):
+            continue
+        keep.append(a)
+    return c.model_copy(update={"assumptions": keep})
+
+
 def _llm_meta(res: LLMResult) -> dict:
     return {"provider": res.provider, "model": res.model, "latency_ms": res.latency_ms, "attempts": res.attempts}
 
@@ -916,7 +928,7 @@ def build_itinerary(state: dict) -> dict:
     if month in (11, 12, 1, 2, 3):
         summary += " Winter trip: expect very cold nights and shorter daylight."
     return {
-        "title": title, "summary": summary, "constraints": c.model_dump(), "days": days_out,
+        "title": title, "summary": summary, "constraints": _current_assumptions(c).model_dump(), "days": days_out,
         "budget": budget, "total_est_cost_pkr": total, "trade_offs": [],
         "route_geometry": geometry, "map_points": points, "sources": sources,
         "limitations": list(dict.fromkeys(limitations)), "is_estimate": True,
