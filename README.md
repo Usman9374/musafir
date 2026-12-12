@@ -6,7 +6,7 @@ Give it a goal like *"5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortabl
 
 > All costs are **estimates**. Musafir never makes bookings or payments.
 
-**Full documentation with screenshots: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).** Build roadmap: [PHASES.md](PHASES.md).
+**Full documentation with screenshots: [Word file](docs/Musafir_Documentation.docx) or [Markdown](docs/DOCUMENTATION.md).** Build roadmap: [PHASES.md](PHASES.md).
 
 ## Backend quick start
 

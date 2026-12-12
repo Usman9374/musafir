@@ -112,7 +112,7 @@ export default function TripPage() {
 
   useEffect(() => { localStorage.setItem('musafir.lastTrip', id) }, [id])
   useEffect(() => {
-    if (pinned && !running) return
+    if (pinned) return
     if (!running && hasPlan) setTab((t) => (t === 'how' ? 'days' : t))
     if (running) setTab('how')
   }, [running, hasPlan, pinned])
