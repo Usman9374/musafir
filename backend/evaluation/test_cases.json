@@ -1,0 +1,157 @@
+[
+  {
+    "id": "T01", "category": "normal", "description": "Main demo: Islamabad to Hunza, 5 days, 80k, comfortable stays",
+    "goal": "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 80000,
+               "tools": ["get_route", "get_weather", "estimate_budget", "search_travel_knowledge"], "trade_offs": true}
+  },
+  {
+    "id": "T02", "category": "normal", "description": "Skardu, 6 days, 2 travellers",
+    "goal": "6 days from Islamabad to Skardu for 2 people, budget PKR 140,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 6, "max_budget": 140000, "travellers": 2,
+               "tools": ["get_route", "get_weather", "estimate_budget", "search_travel_knowledge"]}
+  },
+  {
+    "id": "T03", "category": "normal", "description": "Swat valley, 4 days",
+    "goal": "4 days Islamabad to Swat, PKR 50,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 4, "max_budget": 50000,
+               "tools": ["get_route", "get_weather", "estimate_budget"]}
+  },
+  {
+    "id": "T04", "category": "normal", "description": "Naran from Lahore, 5 days",
+    "goal": "5 days from Lahore to Naran, PKR 95,000, 2 people",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 95000,
+               "origin": "Lahore", "tools": ["get_route", "get_weather", "estimate_budget"]}
+  },
+  {
+    "id": "T05", "category": "normal", "description": "Short Murree weekend",
+    "goal": "2 days to Murree, 25k",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 2, "max_budget": 25000,
+               "tools": ["get_route", "estimate_budget"]}
+  },
+  {
+    "id": "T06", "category": "normal", "description": "Fairy Meadows via Gilgit region",
+    "goal": "6 days Islamabad to Fairy Meadows, PKR 120,000, adventure",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 6, "max_budget": 120000,
+               "tools": ["get_route", "get_weather", "estimate_budget"]}
+  },
+  {
+    "id": "T07", "category": "tight_budget", "description": "Tight but feasible Hunza budget, replan expected",
+    "goal": "5 days Islamabad to Hunza, PKR 62,000, comfortable stays",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 62000, "min_replans": 1}
+  },
+  {
+    "id": "T08", "category": "tight_budget", "description": "Tight Skardu budget for a family of 4",
+    "goal": "5 days Islamabad to Skardu for 4 people, family trip, PKR 150,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 150000, "travellers": 4}
+  },
+  {
+    "id": "T09", "category": "infeasible", "description": "20k for 5 days in Hunza is not feasible",
+    "goal": "5 days Islamabad to Hunza, PKR 20,000",
+    "expect": {"status": "awaiting_approval", "valid": false, "partial": true,
+               "limitation_contains": "isn't feasible"}
+  },
+  {
+    "id": "T10", "category": "infeasible", "description": "10k for a week in Skardu with 3 people",
+    "goal": "7 days Islamabad to Skardu for 3 people, PKR 10,000",
+    "expect": {"status": "awaiting_approval", "valid": false, "partial": true,
+               "limitation_contains": "isn't feasible"}
+  },
+  {
+    "id": "T11", "category": "replan_budget", "description": "Cut budget from 80k to 60k",
+    "goal": "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays",
+    "steps": [{"change": {"budget_pkr": 60000}}],
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 60000, "user_replan": true}
+  },
+  {
+    "id": "T12", "category": "replan_days", "description": "Cut trip from 5 days to 3",
+    "goal": "5 days Islamabad to Swat, PKR 70,000",
+    "steps": [{"change": {"days": 3}}],
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 3, "max_budget": 70000, "user_replan": true}
+  },
+  {
+    "id": "T13", "category": "replan_closure", "description": "User reports a Babusar closure, plan reroutes via KKH",
+    "goal": "6 days Islamabad to Hunza PKR 150000 on 2027-07-10",
+    "steps": [{"change": {"road_closure": "babusar"}}],
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 6, "closure": "babusar", "no_closed_crossing": true,
+               "rerun_tool": "route"}
+  },
+  {
+    "id": "T14", "category": "seasonal_closure", "description": "Winter trip: Babusar is shut, route must avoid it",
+    "goal": "5 days Islamabad to Hunza on 2027-01-12, PKR 110,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "no_closed_crossing": true}
+  },
+  {
+    "id": "T15", "category": "bad_weather", "description": "Storm forecast on a travel day is surfaced as a warning",
+    "goal": "5 days Islamabad to Hunza, PKR 90,000",
+    "mock": {"weather": "storm"},
+    "expect": {"status": "awaiting_approval", "days": 5, "warning_code": "weather_travel_day"}
+  },
+  {
+    "id": "T16", "category": "api_failure", "description": "Weather API down: plan continues, gap flagged, nothing invented",
+    "goal": "5 days Islamabad to Hunza, PKR 90,000",
+    "mock": {"weather": "down"},
+    "expect": {"status": "awaiting_approval", "days": 5, "no_weather": true,
+               "limitation_contains": "Weather for Hunza was unavailable", "min_retries": 1}
+  },
+  {
+    "id": "T17", "category": "api_failure", "description": "Routing API down: cached fallback used and labelled",
+    "goal": "4 days Islamabad to Swat, PKR 60,000",
+    "mock": {"route": "fallback"},
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 4, "route_source": "fallback",
+               "limitation_contains": "cached distances"}
+  },
+  {
+    "id": "T18", "category": "clarification", "description": "Missing days and budget asks a question, then plans",
+    "goal": "I want to go to Hunza",
+    "steps": [{"clarify": "5 days, budget PKR 90000"}],
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "asked": true}
+  },
+  {
+    "id": "T19", "category": "clarification", "description": "Unknown destination asks which place was meant",
+    "goal": "5 days Islamabad to Zxqville, PKR 80000",
+    "mock": {"unknown_place": "Zxqville"},
+    "expect": {"status": "needs_clarification", "question_contains": "Zxqville"}
+  },
+  {
+    "id": "T20", "category": "family_vs_solo", "description": "Solo traveller on a budget",
+    "goal": "4 days solo trip Islamabad to Naran by bus, PKR 45,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 4, "max_budget": 45000, "transport": "bus",
+               "travellers": 1}
+  },
+  {
+    "id": "T21", "category": "family_vs_solo", "description": "Family of 5 in Swat with comfortable stays",
+    "goal": "5 days family trip Islamabad to Swat for 5 people, comfortable stays, PKR 200,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "max_budget": 200000, "travellers": 5}
+  },
+  {
+    "id": "T22", "category": "preference_change", "description": "Switch to budget stays after the first draft",
+    "goal": "5 days Islamabad to Hunza, PKR 120,000, comfortable stays",
+    "steps": [{"change": {"stay_tier": "budget"}}],
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 5, "stay_tier": "budget", "user_replan": true}
+  },
+  {
+    "id": "T23", "category": "preference_change", "description": "Reject with feedback lowers the budget, then approve",
+    "goal": "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays",
+    "steps": [{"reject": "too expensive, make it 65k"}, {"approve": true}],
+    "expect": {"status": "approved", "valid": true, "max_budget": 65000, "saved": true}
+  },
+  {
+    "id": "T24", "category": "multi_city", "description": "Skardu and Hunza in one week",
+    "goal": "7 days from Islamabad to Skardu and Hunza, PKR 250,000, 2 people",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 7, "max_budget": 250000,
+               "destinations": ["Skardu", "Hunza"], "max_drive_hours": 13}
+  },
+  {
+    "id": "T25", "category": "multi_city", "description": "Swat and Naran in 6 days",
+    "goal": "6 days Islamabad to Swat and Naran, PKR 110,000",
+    "expect": {"status": "awaiting_approval", "valid": true, "days": 6, "max_budget": 110000,
+               "destinations": ["Swat", "Naran"], "max_drive_hours": 13}
+  },
+  {
+    "id": "T26", "category": "approval", "description": "Approve saves trip and stated preferences to long-term memory",
+    "goal": "3 days Islamabad to Murree, PKR 40,000, comfortable stays",
+    "steps": [{"approve": true}],
+    "expect": {"status": "approved", "valid": true, "saved": true, "pref_saved": "stay_tier"}
+  }
+]
