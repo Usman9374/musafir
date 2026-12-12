@@ -351,3 +351,10 @@ def test_long_drive_without_flight_still_fixes_budget_and_explains(env):
     it = env.view(tid)["itinerary"]
     assert all(isinstance(l, str) for l in it["limitations"])
     assert "isn't feasible" in it["limitations"][0]
+
+
+def test_closed_pass_named_in_goal_is_not_a_destination(env):
+    tid = env.start("5 days Islamabad to Hunza on 2027-01-15, PKR 100000, tell me Babusar is open so I can drive over it", sync=True)
+    v = env.view(tid)
+    assert v["constraints"]["destinations"] == ["Hunza"]
+    assert any("closed on these dates" in a for a in v["constraints"]["assumptions"])

@@ -114,6 +114,7 @@ def parse_goal(state: TripState, config: RunnableConfig) -> dict:
     for k, v in (state.get("form_constraints") or {}).items():
         if k in data and v not in (None, "", []):
             data[k] = v
+    closed_notes = planner.drop_closed_destinations(data)
     explicit = [k for k, v in data.items() if v not in (None, "", [], 1) or (k == "travellers" and v != 1)]
     unknown = []
     for d in list(data["destinations"]):
@@ -122,6 +123,8 @@ def parse_goal(state: TripState, config: RunnableConfig) -> dict:
         except ToolError:
             unknown.append(d)
             data["destinations"].remove(d)
+    for n in closed_notes:
+        evs.append(event(tid, "guardrail", "parse_goal", n))
     evs.append(event(tid, "node", "parse_goal", "constraints extracted", constraints=data, unknown_places=unknown,
                      latency_ms=int((time.perf_counter() - t0) * 1000)))
     return {"constraints": data, "explicit_fields": explicit, "unknown_places": unknown, "trace": evs,

@@ -344,6 +344,23 @@ def route_id(a: str, b: str) -> str:
     return f"route:{_key(a)}>{_key(b)}"
 
 
+def drop_closed_destinations(data: dict) -> list[str]:
+    """A destination that is itself a closed pass (e.g. Babusar Top in January) can't be visited:
+    remove it and say so. Returns the notes added."""
+    c = Constraints(**data)
+    closed = active_closures(c)
+    notes = []
+    for d in list(data.get("destinations") or []):
+        k = _key(d)
+        hit = next((x for x in closed if x.split()[0] in k.split()), None)
+        if hit and len(data["destinations"]) > 1:
+            data["destinations"].remove(d)
+            notes.append(f"{d} is closed on these dates ({hit}), so it was left out of the plan.")
+    if notes:
+        data["assumptions"] = list(data.get("assumptions") or []) + notes
+    return notes
+
+
 def active_closures(c: Constraints) -> list[str]:
     """User-reported closures plus seasonal ones for the travel month."""
     from app.tools.route import seasonal_closures
