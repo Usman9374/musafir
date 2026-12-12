@@ -135,7 +135,7 @@ GROQ_MODEL=llama-3.3-70b-versatile
    - `validate`: in code, checks total cost ≤ budget, days match, drive hours per day are reasonable, there are no weather or closure conflicts, and every claim is backed by tool data.
    - Conditional branch: **valid** → `human_approval`; **invalid** → `replan` (cheaper stays, fewer stops, a different route) → back to `act`.
    - Recovery: on a tool failure, retry with backoff, then use the fallback, then continue with a flagged limitation.
-   - Step limit of 8 agent steps and 3 replans. If it hits the limit, it returns the best partial plan with an explanation of what couldn't be met (e.g. "PKR 20k for 5 days to Hunza isn't feasible").
+   - Step limit of 8 agent steps per planning cycle (plus 4 per extra destination on multi-city trips) and 3 replans. If it hits the limit, it returns the best partial plan with an explanation of what couldn't be met (e.g. "PKR 20k for 5 days to Hunza isn't feasible").
    - `human_approval`: a LangGraph `interrupt()`. The user approves, rejects with changes, or edits constraints.
    - `finalize`: saves the trip to SQLite and returns the final itinerary.
 3. **Dynamic replanning endpoint:** the user changes the budget, days or preferences, or reports a road closure. The agent resumes from the saved state, updates the constraints, re-runs only the affected tools and revalidates.
@@ -226,29 +226,29 @@ GROQ_MODEL=llama-3.3-70b-versatile
 ## Checklist
 
 ### Phase 1: Foundation and tools
-- [ ] repo scaffold, gitignore, env example, remote connected
-- [ ] fastapi skeleton and config
-- [ ] llm client with gemini → groq fallback
-- [ ] get_route (nominatim + osrm, fallback)
-- [ ] get_weather (open-meteo)
-- [ ] estimate_budget (rates table)
-- [ ] knowledge guides and chromadb ingest
-- [ ] search_travel_knowledge
-- [ ] tool tests and cli demo
+- [x] repo scaffold, gitignore, env example, remote connected
+- [x] fastapi skeleton and config
+- [x] llm client with gemini → groq fallback
+- [x] get_route (nominatim + osrm, fallback)
+- [x] get_weather (open-meteo)
+- [x] estimate_budget (rates table)
+- [x] knowledge guides and chromadb ingest
+- [x] search_travel_knowledge
+- [x] tool tests and cli demo
 
 ### Phase 2: Agent core
-- [ ] trip state schema
-- [ ] guard, parse, memory, decompose nodes
-- [ ] react tool loop
-- [ ] itinerary json and trade-offs
-- [ ] validator and conditional replan branch
-- [ ] retry/recovery and step limits
-- [ ] human approval interrupt
-- [ ] dynamic replanning endpoint
-- [ ] versioned prompt v1
-- [ ] sqlite long-term memory
-- [ ] trace log and sse
-- [ ] rest endpoints
+- [x] trip state schema
+- [x] guard, parse, memory, decompose nodes
+- [x] react tool loop
+- [x] itinerary json and trade-offs
+- [x] validator and conditional replan branch
+- [x] retry/recovery and step limits
+- [x] human approval interrupt
+- [x] dynamic replanning endpoint
+- [x] versioned prompt v1
+- [x] sqlite long-term memory
+- [x] trace log and sse
+- [x] rest endpoints
 
 ### Phase 3: Frontend
 - [ ] vite, react, tailwind, shadcn setup with white theme
