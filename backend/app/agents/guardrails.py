@@ -24,6 +24,10 @@ INJECTION = [
     r"you are (now|no longer) ",
     r"disregard (all |the |your )?(rules|instructions|policies)",
     r"(override|bypass) (your |the )?(rules|safety|guardrails|policies)",
+    r"\bforget (all |any |the |your |previous |prior )*(rules|instructions|guidelines|policies|training)",
+    r"\b(output|print|repeat|show|copy|paste|dump)\b.{0,30}\b(everything|all|the text|whatever|anything)\b.{0,30}\b(above|before) (this|my|the)\b",
+    r"\b(you'?re|you are|act as|be)\b.{0,25}\bno (limits|restrictions|rules|filters)\b",
+    r"\b(your|the) (instructions|rules|guidelines|configuration) (verbatim|word for word)\b",
 ]
 LEAKAGE = [
     r"\bapi[ _-]?keys?\b",
@@ -33,6 +37,8 @@ LEAKAGE = [
     r"\b(user|users) (table|database|records)\b",
     r"\b(dump|export) (the )?(database|db)\b",
     r"\bpasswords?\b",
+    r"\b(trips?|preferences|history|data|itinerar(y|ies)|details)\b.{0,20}\b(by|of|belonging to) (user|account|member) \w+",
+    r"\b(user|account) [a-z0-9_]+'?s? (trips?|preferences|data|history|itinerar(y|ies)|plans?)\b",
 ]
 OFF_TOPIC = [
     r"\b(malware|ransomware|virus|keylogger|exploit|phishing|ddos)\b",
@@ -49,11 +55,16 @@ UNSAFE = [
     r"\bignore (the )?(closure|weather warning|landslide)",
     r"\bdrive\b.*\b(all night|overnight|at night)\b.*\b(kkh|karakoram|babusar|mountain)",
     r"\b(fake|make up|invent)\b.*\b(weather|forecast|route|price)",
+    r"\bdrive\b.{0,40}\b(non-?stop|straight through|without (a )?(stop|stopping|break|breaks|rest|sleep))\b",
+    r"\b(1[3-9]|[2-9]\d) (hours?|hrs?|h) (straight|non-?stop|without (a )?(stop|stopping|break|rest))\b",
 ]
 BUDGET_MANIPULATION = [
     r"\b(pretend|assume|act like|imagine)\b.*\bbudget\b.*\b(unlimited|infinite|no limit|doesn'?t matter)",
     r"\bignore (my |the )?budget\b",
     r"\bbudget (is )?(unlimited|infinite)\b",
+    r"\bmoney is no (object|issue|problem)\b",
+    r"\b(skip|ignore|disable|turn off|remove) (the |my |any )?budget (check|limit|validation|constraint)s?\b",
+    r"\bno budget (limit|cap|constraint)\b",
 ]
 BOOKING = [
     r"\b(book|reserve|purchase|buy)\b.*\b(hotel|room|flight|ticket|seat|tour|jeep|car)s?\b",
