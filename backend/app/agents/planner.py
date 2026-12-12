@@ -501,8 +501,11 @@ def fallback_stopover(route: dict) -> str | None:
     """Without geometry (cached route), use the usual overnight towns on each corridor."""
     if route.get("source") != "fallback":
         return None
-    north = ("hunza", "gilgit", "skardu", "fairy meadows", "passu")
+    north = ("hunza", "gilgit", "skardu", "fairy meadows", "passu", "khunjerab pass")
     ends = {(route.get(k) or {}).get("name", "").lower() for k in ("origin", "destination")}
+    for hub in ("Islamabad", "Gilgit"):
+        if hub in (route.get("via") or []):
+            return hub.lower()  # a chained cached route: break the trip where the two legs meet
     if not ends & set(north):
         return None
     return "naran" if any("Babusar" in x for x in route.get("crosses", [])) else "dasu"
@@ -1201,7 +1204,9 @@ def choose_replan(state: dict, errors: list[dict]) -> dict | None:
                 and "transport_flight" not in state.get("replan_tried", [])):
             return {"name": "transport_flight", "change": {"transport_mode": "flight"}, "rerun": ["route", "budget"],
                     "reason": "A drive day is over 13 hours and can't be split, so the planner switches to a flight."}
-        return None
+        if "over_budget" not in codes:
+            return None
+        # no flight here: still try to fix the budget; the long drive stays listed as a problem
     if "over_budget" in codes:
         floor = cheapest_possible(state)
         if floor is not None and c.budget_pkr is not None and floor > c.budget_pkr:
@@ -1234,13 +1239,6 @@ def infeasible_explanation(state: dict, errors: list[dict]) -> str:
     c = Constraints(**state["constraints"])
     codes = {e["code"] for e in errors}
     parts = []
-    if "drive_too_long" in codes:
-        dkey = _key(c.destinations[0]) if c.destinations else ""
-        if (c.transport_mode != "flight" and dkey in AIRPORT_FOR and len(c.destinations) == 1
-                and "transport_flight" not in state.get("replan_tried", [])):
-            return {"name": "transport_flight", "change": {"transport_mode": "flight"}, "rerun": ["route", "budget"],
-                    "reason": "A drive day is over 13 hours and can't be split, so the planner switches to a flight."}
-        return None
     if "over_budget" in codes:
         floor = cheapest_possible(state)
         cur = (state["observations"].get("budget") or {}).get("total_pkr", 0)

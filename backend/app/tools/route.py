@@ -229,24 +229,65 @@ def get_route(
         return _fallback(origin, destination, keys, travel_date, str(exc))
 
 
+def _table_leg(on: str, dn: str, keys: list[str]) -> tuple[float, float, str, list[str], list[str]] | None:
+    """(km, hours, variant, via, avoided) from the cached table, picking the open variant."""
+    entry = FALLBACK_TABLE.get((on, dn)) or FALLBACK_TABLE.get((dn, on))
+    if not entry:
+        return None
+    via: list[str] = []
+    avoided: list[str] = []
+    if "babusar" in entry and "babusar" not in keys and "naran road" not in keys:
+        variant = "babusar"
+    elif "kkh" in entry:
+        variant = "kkh"
+        if "babusar" in keys or "naran road" in keys:
+            via, avoided = ["Besham (KKH)"], [CLOSABLE_POINTS["babusar"]["label"]]
+    else:
+        variant = next(iter(entry))
+    km, hours = entry[variant]
+    return float(km), float(hours), variant, via, avoided
+
+
+FALLBACK_HUBS = ["islamabad", "gilgit"]
+
+
+def _chain_via_hub(on: str, dn: str, o: dict | None, d: dict | None, keys: list[str]):
+    """Chain two cached legs through a hub town (Islamabad for the plains, Gilgit for the north),
+    but only when the hub is roughly on the way."""
+    if not (o and d):
+        return None
+    road_guess = haversine_km(o["lat"], o["lon"], d["lat"], d["lon"]) * 1.4
+    best = None
+    for hub in FALLBACK_HUBS:
+        if hub in (on, dn):
+            continue
+        a, b = _table_leg(on, hub, keys), _table_leg(hub, dn, keys)
+        if not (a and b):
+            continue
+        km = a[0] + b[0]
+        if km > 1.5 * road_guess:
+            continue  # a big detour: the hub is not on the way
+        if best is None or km < best[0]:
+            best = (km, a[1] + b[1], b[2], [hub.title()] + a[3] + b[3], a[4] + b[4], hub.title())
+    return best
+
+
 def _fallback(origin: str, destination: str, keys: list[str], travel_date: str | None, err: str) -> dict:
     o, d = lookup_place(origin), lookup_place(destination)
     on = (o or {}).get("name", origin).lower()
     dn = (d or {}).get("name", destination).lower()
-    entry = FALLBACK_TABLE.get((on, dn)) or FALLBACK_TABLE.get((dn, on))
+    hit = _table_leg(on, dn, keys)
     via: list[str] = []
     avoided: list[str] = []
-    if entry:
-        if "babusar" in entry and "babusar" not in keys and "naran road" not in keys:
-            variant = "babusar"
-        elif "kkh" in entry:
-            variant = "kkh"
-            if "babusar" in keys or "naran road" in keys:
-                via, avoided = ["Besham (KKH)"], [CLOSABLE_POINTS["babusar"]["label"]]
-        else:
-            variant = next(iter(entry))
-        km, hours = entry[variant]
+    entry = None
+    if hit:
+        km, hours, variant, via, avoided = hit
+        entry = True
         quality = "cached table"
+    elif chained := _chain_via_hub(on, dn, o, d, keys):
+        km, hours, variant, via, avoided, hub = chained
+        entry = True
+        quality = f"cached table via {hub}"
     elif o and d:
         straight = haversine_km(o["lat"], o["lon"], d["lat"], d["lon"])
         km, hours = round(straight * 1.4, 1), round(straight * 1.4 / 40, 1)
