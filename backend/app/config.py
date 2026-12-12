@@ -4,9 +4,12 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+# also export .env to os.environ so optional LangSmith tracing (LANGSMITH_*) is picked up
+load_dotenv(BACKEND_DIR / ".env", override=False)
 
 
 class Settings(BaseSettings):

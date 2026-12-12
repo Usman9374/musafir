@@ -1,14 +1,28 @@
-"""FastAPI entry point."""
+"""FastAPI entry point: trip planning, approval, replanning, memory and trace streaming."""
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+import asyncio
+import json
+import logging
+from pathlib import Path
 
-from app.config import get_settings
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from sse_starlette.sse import EventSourceResponse
+
+from app.agents.prompts import load_prompt
+from app.config import BACKEND_DIR, get_settings
+from app.memory.sqlite_store import ALLOWED_PREFS, get_store
+from app.schemas import ApproveRequest, ClarifyRequest, PlanRequest, PreferencesBody, ReplanRequest
+from app.tools import TOOLS
+from app.workflows.runner import Busy, NotFound, get_runner
+from app.workflows.trace import bus
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(
     title="Musafir API",
-    version="0.1.0",
+    version="0.2.0",
     description="Agentic trip planner for domestic travel in Pakistan. "
     "All costs are estimates. Musafir never books or pays for anything.",
 )
@@ -20,10 +34,170 @@ app.add_middleware(
 )
 
 
+def _view(tid: str) -> dict:
+    try:
+        return get_runner().view(tid)
+    except NotFound:
+        raise HTTPException(404, "trip not found")
+
+
+def _check_owner(tid: str, user_id: str | None) -> None:
+    if user_id is None:
+        return
+    trip = get_store().get_trip(tid)
+    if trip and trip["user_id"] != user_id:
+        raise HTTPException(404, "trip not found")
+
+
 @app.get("/health")
 def health() -> dict:
     s = get_settings()
+    _, version, sha = load_prompt()
     return {
         "status": "ok",
-        "llm": {"gemini": bool(s.gemini_api_key), "groq": bool(s.groq_api_key)},
+        "llm": {"gemini": bool(s.gemini_api_key), "groq": bool(s.groq_api_key),
+                "mode": "llm" if s.has_llm else "rules (no keys set)"},
+        "prompt_version": version, "prompt_sha": sha,
     }
+
+
+@app.get("/api/tools")
+def list_tools() -> list[dict]:
+    return [{"name": t.name, "description": t.description, "input_schema": t.args_schema.model_json_schema()} for t in TOOLS]
+
+
+@app.post("/api/plan")
+def start_plan(body: PlanRequest) -> dict:
+    tid = get_runner().start(body.goal, body.user_id, body.constraints, sync=body.sync)
+    out = {"thread_id": tid, "stream_url": f"/api/plan/{tid}/stream", "state_url": f"/api/plan/{tid}"}
+    if body.sync:
+        out["state"] = _view(tid)
+    return out
+
+
+@app.get("/api/plan/{tid}")
+def get_plan(tid: str, user_id: str | None = None) -> dict:
+    _check_owner(tid, user_id)
+    return _view(tid)
+
+
+@app.get("/api/plan/{tid}/trace")
+def get_trace(tid: str) -> list[dict]:
+    _view(tid)
+    return get_runner().trace(tid)
+
+
+@app.get("/api/plan/{tid}/stream")
+async def stream(tid: str, request: Request, since: int = Query(0, ge=0)):
+    """Server-sent events of live trace entries. Ends when the run pauses or finishes."""
+    runner = get_runner()
+    if not runner.exists(tid) and not bus.since(tid, 0):
+        # a run started a moment ago may not have checkpointed yet
+        await asyncio.sleep(0.5)
+        if not runner.exists(tid) and not bus.since(tid, 0):
+            raise HTTPException(404, "trip not found")
+
+    async def gen():
+        seq = since
+        idle = 0
+        while True:
+            if await request.is_disconnected():
+                break
+            events = bus.since(tid, seq)
+            for ev in events:
+                seq = ev["seq"] + 1
+                yield {"event": ev["type"], "id": str(ev["seq"]), "data": json.dumps(ev, default=str)}
+                if ev["type"] in ("paused", "run_end", "error") and ev["node"] == "runner":
+                    return
+            if not events:
+                idle += 1
+                view = runner.view(tid) if runner.exists(tid) else {"status": "running"}
+                if view["status"] != "running" and idle > 4:
+                    yield {"event": "status", "data": json.dumps({"status": view["status"]})}
+                    return
+            await asyncio.sleep(0.25)
+
+    return EventSourceResponse(gen())
+
+
+@app.post("/api/plan/{tid}/approve")
+def approve(tid: str, body: ApproveRequest) -> dict:
+    try:
+        get_runner().resume(tid, {"action": body.action, "feedback": body.feedback}, expect="approval", sync=body.sync)
+    except NotFound:
+        raise HTTPException(404, "trip not found")
+    except Busy as exc:
+        raise HTTPException(409, str(exc))
+    return _view(tid)
+
+
+@app.post("/api/plan/{tid}/clarify")
+def clarify(tid: str, body: ClarifyRequest) -> dict:
+    try:
+        get_runner().resume(tid, {"answer": body.answer}, expect="clarification", sync=body.sync)
+    except NotFound:
+        raise HTTPException(404, "trip not found")
+    except Busy as exc:
+        raise HTTPException(409, str(exc))
+    return _view(tid)
+
+
+@app.post("/api/plan/{tid}/replan")
+def replan(tid: str, body: ReplanRequest) -> dict:
+    change = body.model_dump(exclude_none=True, exclude={"sync", "note"})
+    if not change:
+        raise HTTPException(422, "nothing to change")
+    try:
+        get_runner().change(tid, change, sync=body.sync)
+    except NotFound:
+        raise HTTPException(404, "trip not found")
+    except Busy as exc:
+        raise HTTPException(409, str(exc))
+    return _view(tid)
+
+
+@app.get("/api/memory/preferences")
+def get_preferences(user_id: str = "demo") -> dict:
+    return {"user_id": user_id, "preferences": get_store().get_preferences_detailed(user_id),
+            "allowed_keys": sorted(ALLOWED_PREFS)}
+
+
+@app.put("/api/memory/preferences")
+def put_preferences(body: PreferencesBody) -> dict:
+    try:
+        get_store().set_preferences(body.user_id, body.preferences, source="user")
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return get_preferences(body.user_id)
+
+
+@app.delete("/api/memory/preferences")
+def delete_preferences(user_id: str = "demo", key: str | None = None) -> dict:
+    n = get_store().delete_preference(user_id, key)
+    return {"deleted": n, **get_preferences(user_id)}
+
+
+@app.get("/api/trips")
+def trips(user_id: str = "demo") -> list[dict]:
+    return get_store().list_trips(user_id)
+
+
+@app.get("/api/trips/{tid}")
+def trip(tid: str, user_id: str = "demo") -> dict:
+    t = get_store().get_trip(tid)
+    if not t or t["user_id"] != user_id:
+        raise HTTPException(404, "trip not found")
+    return t
+
+
+@app.delete("/api/trips/{tid}")
+def delete_trip(tid: str, user_id: str = "demo") -> dict:
+    return {"deleted": get_store().delete_trip(tid, user_id)}
+
+
+@app.get("/api/eval/results")
+def eval_results() -> dict:
+    path: Path = BACKEND_DIR / "evaluation" / "results" / "latest.json"
+    if not path.exists():
+        return {"available": False, "message": "No evaluation run yet (phase 4)."}
+    return {"available": True, **json.loads(path.read_text())}
