@@ -68,6 +68,14 @@ FALLBACK_TABLE: dict[tuple[str, str], dict[str, tuple[float, float]]] = {
     ("hunza", "khunjerab pass"): {"default": (155, 3.5)},
     ("gilgit", "skardu"): {"default": (170, 4.5)},
     ("naran", "hunza"): {"babusar": (330, 7.5)},
+    ("naran", "gilgit"): {"babusar": (240, 6.0)},
+    ("naran", "skardu"): {"babusar": (410, 10.5)},
+    ("naran", "fairy meadows"): {"babusar": (190, 5.0)},
+    ("islamabad", "dasu"): {"default": (318, 6.5)},
+    ("dasu", "hunza"): {"default": (360, 9.0)},
+    ("dasu", "gilgit"): {"default": (260, 6.5)},
+    ("dasu", "skardu"): {"default": (430, 11.0)},
+    ("dasu", "fairy meadows"): {"default": (215, 5.5)},
     ("lahore", "murree"): {"default": (330, 5.0)},
 }
 
@@ -243,6 +251,7 @@ def _fallback(origin: str, destination: str, keys: list[str], travel_date: str |
         straight = haversine_km(o["lat"], o["lon"], d["lat"], d["lon"])
         km, hours = round(straight * 1.4, 1), round(straight * 1.4 / 40, 1)
         quality = "straight-line estimate x1.4 at 40 km/h"
+        variant = None
     else:
         return {
             "error": f"route unavailable and '{origin}' -> '{destination}' is not in the fallback table",
@@ -250,13 +259,14 @@ def _fallback(origin: str, destination: str, keys: list[str], travel_date: str |
             "live_error": err,
         }
     geometry = [[o["lon"], o["lat"]], [d["lon"], d["lat"]]] if o and d else []
+    crosses = [CLOSABLE_POINTS["babusar"]["label"]] if entry and variant == "babusar" else []
     return {
         "origin": o,
         "destination": d,
         "distance_km": float(km),
         "duration_hours": float(hours),
         "via": via,
-        "crosses": [],
+        "crosses": crosses,
         "closures_avoided": avoided,
         "blocked_by": [],
         "seasonal_warnings": seasonal_closures(travel_date),

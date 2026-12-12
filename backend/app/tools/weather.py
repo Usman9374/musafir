@@ -39,7 +39,9 @@ def _locate(name: str) -> dict[str, Any]:
     data = http_get_json(GEOCODE_URL, {"name": name, "count": 1, "country_code": "PK"}, retries=1)
     res = (data or {}).get("results") or []
     if not res:
-        raise ToolError(f"could not find '{name}' in Pakistan")
+        from app.tools.route import geocode  # Nominatim knows more small valleys
+
+        return geocode(name)
     r = res[0]
     return {"name": r["name"], "lat": r["latitude"], "lon": r["longitude"], "source": "open-meteo-geocoding"}
 

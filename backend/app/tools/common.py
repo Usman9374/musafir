@@ -56,6 +56,7 @@ GAZETTEER: dict[str, dict[str, Any]] = {
     "babusar top": {"lat": 35.1480, "lon": 74.0440, "aliases": ["babusar", "babusar pass"]},
     "chilas": {"lat": 35.4200, "lon": 74.0960, "aliases": []},
     "besham": {"lat": 34.9300, "lon": 72.8800, "aliases": []},
+    "dasu": {"lat": 35.2920, "lon": 73.2900, "aliases": ["komila"]},
     "gilgit": {"lat": 35.9208, "lon": 74.3080, "aliases": []},
     "hunza": {"lat": 36.3167, "lon": 74.6600, "aliases": ["karimabad", "hunza valley", "aliabad"]},
     "attabad lake": {"lat": 36.3300, "lon": 74.8650, "aliases": ["attabad"]},
