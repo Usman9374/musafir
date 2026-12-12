@@ -1,24 +1,32 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Sparkles, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, ChevronDown, CloudSun, Map as MapIcon, ShieldCheck, Wallet, X } from 'lucide-react'
 import { api } from '../lib/api'
-import { useUser } from '../lib/hooks'
-import { cn } from '../lib/utils'
-import { Button, Card, CardHeader, ErrorState, Input, Label, PageHeader, Select, Textarea } from '../components/ui'
+import { useAsync, useUser } from '../lib/hooks'
+import { cn, fmtDateTime, pkr } from '../lib/utils'
+import { Button, ErrorState, Input, Label, Select, StatusBadge } from '../components/ui'
 
 const PREFS = ['scenic', 'comfortable', 'family', 'adventure', 'budget', 'food', 'culture', 'relaxed']
 const PLACES = ['Islamabad', 'Lahore', 'Karachi', 'Peshawar', 'Rawalpindi', 'Hunza', 'Skardu', 'Gilgit', 'Fairy Meadows', 'Naran', 'Kaghan', 'Swat', 'Kalam', 'Murree', 'Nathia Gali', 'Chitral']
 const EXAMPLES = [
-  '5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays',
-  '3 day family trip from Lahore to Murree for 4 people, budget 60k',
-  'Islamabad to Skardu for a week, adventure, 2 travellers, PKR 150,000',
-  'Weekend in Swat from Peshawar, cheap stays, 25000 rupees',
+  { label: 'Hunza, 5 days', text: '5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays' },
+  { label: 'Murree with family', text: '3 day family trip from Lahore to Murree for 4 people, budget 60k' },
+  { label: 'Skardu, one week', text: 'Islamabad to Skardu for a week, adventure, 2 travellers, PKR 150,000' },
+  { label: 'Cheap weekend in Swat', text: 'Weekend in Swat from Peshawar, cheap stays, 25000 rupees' },
+]
+const STEPS = [
+  { icon: MapIcon, title: 'Real routes', text: 'Drive times come from OSRM, with mountain roads and closed passes taken into account.' },
+  { icon: CloudSun, title: 'Live weather', text: 'Each day shows the Open-Meteo forecast, with a warning on bad travel days.' },
+  { icon: Wallet, title: 'Fits your budget', text: 'If the plan costs too much, Musafir swaps stays or transport until it fits.' },
+  { icon: ShieldCheck, title: 'You decide', text: 'Nothing is saved until you approve. Change the budget or days at any time.' },
 ]
 
 export default function NewTrip() {
   const nav = useNavigate()
   const { userId } = useUser()
+  const recent = useAsync(() => api.trips(userId), [userId])
   const [goal, setGoal] = useState('')
+  const [more, setMore] = useState(false)
   const [origin, setOrigin] = useState('')
   const [dests, setDests] = useState<string[]>([])
   const [destInput, setDestInput] = useState('')
@@ -45,17 +53,16 @@ export default function NewTrip() {
     if (prefs.length) c.preferences = prefs
     return c
   }, [origin, dests, days, budget, travellers, startDate, stay, transport, prefs])
+  const filled = Object.keys(constraints).length
 
-  // the free-text box is the goal; if it's empty, build one from the form
-  const effectiveGoal = goal.trim() || (() => {
-    const parts: string[] = []
-    if (days) parts.push(`${days} days`)
-    if (origin || dests.length) parts.push(`${origin || '?'} to ${dests.join(', ') || '?'}`)
-    if (budget) parts.push(`PKR ${Number(budget).toLocaleString()}`)
-    if (travellers) parts.push(`${travellers} travellers`)
-    if (prefs.length) parts.push(prefs.join(', '))
-    return parts.join(', ')
-  })()
+  // if the text box is empty, build the request from the details
+  const effectiveGoal = goal.trim() || [
+    days && `${days} days`,
+    (origin || dests.length) && `${origin || '?'} to ${dests.join(', ') || '?'}`,
+    budget && `PKR ${Number(budget).toLocaleString()}`,
+    travellers && `${travellers} travellers`,
+    prefs.length && prefs.join(', '),
+  ].filter(Boolean).join(', ')
 
   const addDest = (v: string) => {
     const s = v.trim()
@@ -63,9 +70,9 @@ export default function NewTrip() {
     setDestInput('')
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (effectiveGoal.length < 3) { setError('Describe the trip or fill in at least an origin and destination.'); return }
+  async function submit(e?: React.FormEvent) {
+    e?.preventDefault()
+    if (effectiveGoal.length < 3) { setError('Tell us where you want to go, or fill in the details.'); return }
     setBusy(true)
     setError(null)
     try {
@@ -79,145 +86,138 @@ export default function NewTrip() {
   }
 
   return (
-    <form onSubmit={submit}>
-      <PageHeader
-        title="Plan a new trip"
-        subtitle="Describe the trip in your own words, or fill in the details. Form fields override what Musafir reads from the text."
-      />
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="Your goal" icon={<Sparkles className="size-4" />} subtitle="The agent breaks this into sub-goals: route, weather, stays, activities and budget." />
-            <div className="p-5">
-              <Textarea
-                rows={3}
-                value={goal}
-                onChange={(e) => setGoal(e.target.value)}
-                placeholder="e.g. 5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays"
-                className="text-[15px]"
-              />
-              <div className="mt-3 flex flex-wrap gap-2">
-                {EXAMPLES.map((ex) => (
-                  <button type="button" key={ex} onClick={() => setGoal(ex)}
-                    className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-800">
-                    {ex}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </Card>
+    <>
+      <section className="border-b border-slate-200 bg-gradient-to-b from-accent-50 to-white">
+        <form onSubmit={submit} className="mx-auto max-w-3xl px-5 pb-10 pt-14 text-center">
+          <h1 className="text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">Where do you want to go?</h1>
+          <p className="mx-auto mt-3 max-w-xl text-base text-slate-600">
+            Describe your trip. Musafir checks the roads, the weather and the costs, then gives you a plan for each day.
+          </p>
 
-          <Card>
-            <CardHeader title="Trip details" subtitle="Optional. Leave blank to let Musafir infer them or ask you." />
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <div>
-                <Label>From</Label>
-                <Input list="places" value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="Islamabad" />
-              </div>
-              <div>
-                <Label hint="press Enter to add">To</Label>
-                <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 shadow-xs focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-500/20">
-                  {dests.map((d) => (
-                    <span key={d} className="inline-flex items-center gap-1 rounded-md bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-800">
-                      {d}
-                      <button type="button" onClick={() => setDests(dests.filter((x) => x !== d))}><X className="size-3" /></button>
-                    </span>
-                  ))}
-                  <input
-                    list="places"
-                    value={destInput}
-                    onChange={(e) => setDestInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addDest(destInput) } }}
-                    onBlur={() => destInput && addDest(destInput)}
-                    placeholder={dests.length ? '' : 'Hunza, Skardu…'}
-                    className="min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-              <datalist id="places">{PLACES.map((p) => <option key={p} value={p} />)}</datalist>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Days</Label>
-                  <Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} placeholder="5" />
-                </div>
-                <div>
-                  <Label>Travellers</Label>
-                  <Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} placeholder="1" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Start date</Label>
-                  <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-                </div>
-                <div>
-                  <Label>Budget (PKR)</Label>
-                  <Input type="number" min={0} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="80000" />
-                </div>
-              </div>
-              <div>
-                <Label>Stay</Label>
-                <Select value={stay} onChange={(e) => setStay(e.target.value)}>
-                  <option value="">Let Musafir choose</option>
-                  <option value="budget">Budget</option>
-                  <option value="standard">Standard</option>
-                  <option value="comfort">Comfort</option>
-                  <option value="luxury">Luxury</option>
-                </Select>
-              </div>
-              <div>
-                <Label>Transport</Label>
-                <Select value={transport} onChange={(e) => setTransport(e.target.value)}>
-                  <option value="">Let Musafir choose</option>
-                  <option value="own_car">Own car</option>
-                  <option value="hired_car">Hired car with driver</option>
-                  <option value="bus">Coach / bus</option>
-                  <option value="flight">Fly where possible</option>
-                </Select>
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Preferences</Label>
-                <div className="flex flex-wrap gap-2">
-                  {PREFS.map((p) => {
-                    const on = prefs.includes(p)
-                    return (
-                      <button type="button" key={p} onClick={() => setPrefs(on ? prefs.filter((x) => x !== p) : [...prefs, p])}
-                        className={cn('rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors',
-                          on ? 'border-accent-600 bg-accent-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
-                        {p}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-lg shadow-slate-200/60 focus-within:border-accent-500">
+            <textarea
+              rows={2}
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
+              placeholder="5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays"
+              className="w-full resize-none bg-transparent px-3 py-2 text-lg outline-none placeholder:text-slate-400"
+            />
+            <div className="flex items-center gap-2 px-1 pb-1">
+              <button type="button" onClick={() => setMore(!more)}
+                className="flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">
+                Add details{filled > 0 && <span className="rounded-full bg-accent-700 px-1.5 text-xs text-white">{filled}</span>}
+                <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} />
+              </button>
+              <Button type="submit" loading={busy} className="ml-auto rounded-xl">Plan my trip <ArrowRight className="size-4" /></Button>
             </div>
-          </Card>
-        </div>
 
-        <div className="space-y-4 lg:sticky lg:top-0 lg:self-start">
-          <Card className="p-5">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Request</div>
-            <p className="mt-2 min-h-12 text-sm text-slate-800">{effectiveGoal || <span className="text-slate-400">Nothing yet</span>}</p>
-            {Object.keys(constraints).length > 0 && (
-              <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                {Object.entries(constraints).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3">
-                    <span>{k.replace(/_/g, ' ')}</span>
-                    <span className="truncate text-right font-medium text-slate-700">{Array.isArray(v) ? v.join(', ') : String(v)}</span>
+            {more && (
+              <div className="grid gap-3 border-t border-slate-100 px-2 pb-2 pt-4 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <Label>From</Label>
+                  <Input list="places" value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="Islamabad" />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>To</Label>
+                  <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 focus-within:border-accent-500">
+                    {dests.map((d) => (
+                      <span key={d} className="inline-flex items-center gap-1 rounded-md bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-800">
+                        {d}<button type="button" onClick={() => setDests(dests.filter((x) => x !== d))}><X className="size-3" /></button>
+                      </span>
+                    ))}
+                    <input list="places" value={destInput} onChange={(e) => setDestInput(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addDest(destInput) } }}
+                      onBlur={() => destInput && addDest(destInput)}
+                      placeholder={dests.length ? '' : 'Hunza, Skardu'}
+                      className="min-w-20 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-slate-400" />
                   </div>
-                ))}
+                </div>
+                <datalist id="places">{PLACES.map((p) => <option key={p} value={p} />)}</datalist>
+                <div><Label>Days</Label><Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} placeholder="5" /></div>
+                <div><Label>People</Label><Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} placeholder="1" /></div>
+                <div><Label>Budget (PKR)</Label><Input type="number" min={0} step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="80000" /></div>
+                <div><Label>Start date</Label><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
+                <div className="sm:col-span-2">
+                  <Label>Hotels</Label>
+                  <Select value={stay} onChange={(e) => setStay(e.target.value)}>
+                    <option value="">Any</option><option value="budget">Budget</option><option value="standard">Standard</option>
+                    <option value="comfort">Comfort</option><option value="luxury">Luxury</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>Getting there</Label>
+                  <Select value={transport} onChange={(e) => setTransport(e.target.value)}>
+                    <option value="">Any</option><option value="own_car">My own car</option><option value="hired_car">Hired car with driver</option>
+                    <option value="bus">Coach</option><option value="flight">Fly where I can</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-4">
+                  <Label>I like</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {PREFS.map((p) => {
+                      const on = prefs.includes(p)
+                      return (
+                        <button type="button" key={p} onClick={() => setPrefs(on ? prefs.filter((x) => x !== p) : [...prefs, p])}
+                          className={cn('rounded-full border px-3 py-1 text-sm capitalize transition-colors',
+                            on ? 'border-accent-700 bg-accent-700 text-white' : 'border-slate-200 text-slate-600 hover:border-slate-300')}>
+                          {p}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
             )}
-            <Button type="submit" className="mt-5 w-full" loading={busy}>
-              Start planning <ArrowRight className="size-4" />
-            </Button>
-            {error && <div className="mt-3"><ErrorState message={error} /></div>}
-          </Card>
-          <div className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
-            Musafir checks live routes (OSRM), weather (Open-Meteo) and its travel guides, then drafts a day-by-day plan and checks it against your budget. You approve the plan before it is saved.
           </div>
+
+          {error && <div className="mt-4 text-left"><ErrorState message={error} /></div>}
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-sm">
+            <span className="text-slate-500">Try</span>
+            {EXAMPLES.map((ex) => (
+              <button type="button" key={ex.label} onClick={() => setGoal(ex.text)}
+                className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 hover:border-accent-500 hover:text-accent-800">
+                {ex.label}
+              </button>
+            ))}
+          </div>
+        </form>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 py-10">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map(({ icon: Icon, title, text }) => (
+            <div key={title}>
+              <Icon className="size-5 text-accent-700" />
+              <h3 className="mt-2 font-semibold text-slate-900">{title}</h3>
+              <p className="mt-1 text-sm text-slate-600">{text}</p>
+            </div>
+          ))}
         </div>
-      </div>
-    </form>
+
+        {recent.data && recent.data.length > 0 && (
+          <div className="mt-12">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-lg font-semibold">Your recent trips</h2>
+              <Link to="/trips" className="text-sm text-accent-700 hover:underline">See all</Link>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recent.data.slice(0, 3).map((t) => (
+                <Link key={t.id} to={`/trip/${t.id}`}
+                  className="rounded-xl border border-slate-200 p-4 transition-colors hover:border-accent-500 hover:bg-accent-50/40">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-medium text-slate-900">{t.title || 'Trip'}</span>
+                    <StatusBadge status={t.status} />
+                  </div>
+                  <div className="mt-2 text-sm text-slate-600">{pkr(t.total_est_cost_pkr)} estimated</div>
+                  <div className="mt-0.5 text-xs text-slate-400">{fmtDateTime(t.updated_at)}</div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </>
   )
 }

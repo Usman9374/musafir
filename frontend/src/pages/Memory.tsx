@@ -3,14 +3,15 @@ import { Brain, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAsync, useUser } from '../lib/hooks'
 import { fmtDateTime, titleCase } from '../lib/utils'
+import { Page } from '../components/Layout'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, Label, PageHeader, Select, Spinner } from '../components/ui'
 
 const HELP: Record<string, string> = {
-  home_city: 'Default origin, e.g. Islamabad',
+  home_city: 'Where trips start, like Islamabad',
   stay_tier: 'budget, standard, comfort or luxury',
   transport_mode: 'own_car, hired_car, bus or flight',
   travellers: 'Usual group size',
-  interests: 'Comma separated, e.g. scenic, food',
+  interests: 'Separate with commas: scenic, food',
   max_drive_hours: 'Longest drive you want in one day',
 }
 const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : String(v))
@@ -49,24 +50,24 @@ export default function Memory() {
   }
 
   async function remove(key?: string) {
-    if (!key && !confirm('Delete every saved preference for this user?')) return
+    if (!key && !confirm('Delete all your saved preferences?')) return
     await api.deletePreference(userId, key)
     prefs.reload()
   }
 
   return (
-    <div>
-      <PageHeader title="Preferences and memory"
-        subtitle="Long-term memory Musafir uses to fill gaps in new requests. It only saves what you set here or what an approved trip used." />
+    <Page>
+      <PageHeader title="Preferences"
+        subtitle="Musafir uses these when your request leaves something out. It only saves what you add here or what a trip you approved used." />
       {prefs.loading && <Spinner />}
       {prefs.error && <ErrorState message={prefs.error} onRetry={prefs.reload} />}
       {prefs.data && (
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <Card>
             <CardHeader title={`Saved for ${userId}`} icon={<Brain className="size-4" />}
-              action={prefs.data.preferences.length > 0 && <Button size="sm" variant="danger" onClick={() => remove()}><Trash2 className="size-3.5" />Forget all</Button>} />
+              action={prefs.data.preferences.length > 0 && <Button size="sm" variant="danger" onClick={() => remove()}><Trash2 className="size-3.5" />Delete all</Button>} />
             {prefs.data.preferences.length === 0 ? (
-              <div className="p-5"><EmptyState title="Nothing saved yet">Approve a trip or add a preference to see it here.</EmptyState></div>
+              <div className="p-5"><EmptyState title="Nothing saved yet">Add one on the right, or approve a trip.</EmptyState></div>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {prefs.data.preferences.map((p) => (
@@ -75,7 +76,7 @@ export default function Memory() {
                       <div className="text-xs text-slate-500">{titleCase(p.key)}</div>
                       <div className="truncate text-sm font-medium text-slate-900">{show(p.value)}</div>
                     </div>
-                    <Badge tone={p.source === 'user' ? 'violet' : 'accent'}>{p.source === 'user' ? 'set by you' : 'from approved trip'}</Badge>
+                    <Badge tone={p.source === 'user' ? 'violet' : 'accent'}>{p.source === 'user' ? 'Added by you' : 'From a trip you approved'}</Badge>
                     <span className="hidden text-xs text-slate-400 sm:block">{fmtDateTime(p.updated_at)}</span>
                     <button className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Edit"
                       onClick={() => { setEditKey(p.key); setValue(show(p.value)) }}><Pencil className="size-4" /></button>
@@ -88,12 +89,12 @@ export default function Memory() {
           </Card>
 
           <Card className="self-start p-5">
-            <div className="flex items-center gap-2 text-sm font-semibold"><Plus className="size-4" />{editKey && existing.has(editKey) ? 'Edit preference' : 'Add preference'}</div>
+            <div className="flex items-center gap-2 text-sm font-semibold"><Plus className="size-4" />{editKey && existing.has(editKey) ? 'Edit preference' : 'Add a preference'}</div>
             <div className="mt-4 space-y-3">
               <div>
                 <Label>Key</Label>
                 <Select value={editKey ?? ''} onChange={(e) => { setEditKey(e.target.value || null); setValue('') }}>
-                  <option value="">Choose…</option>
+                  <option value="">Pick one</option>
                   {editKey && existing.has(editKey) && <option value={editKey}>{titleCase(editKey)}</option>}
                   {free.map((k) => <option key={k} value={k}>{titleCase(k)}</option>)}
                 </Select>
@@ -110,6 +111,6 @@ export default function Memory() {
           </Card>
         </div>
       )}
-    </div>
+    </Page>
   )
 }

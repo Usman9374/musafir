@@ -63,7 +63,7 @@ export function Badge({ tone = 'slate', className, ...p }: HTMLAttributes<HTMLSp
   return <span className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset whitespace-nowrap', tones[tone], className)} {...p} />
 }
 
-export const EstimateBadge = () => <Badge tone="amber" title="Rough estimate from Musafir's rates table, not a quote">Estimate</Badge>
+export const EstimateBadge = () => <Badge tone="amber" title="A rough estimate, not a quote">Estimate</Badge>
 
 const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20'
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
@@ -91,7 +91,7 @@ export function Spinner({ className }: { className?: string }) {
 
 export function EmptyState({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 px-6 py-10 text-center">
       <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">{icon ?? <Inbox className="size-5" />}</div>
       <p className="text-sm font-medium text-slate-900">{title}</p>
       {children && <div className="mt-1 max-w-sm text-sm text-slate-500">{children}</div>}
@@ -127,7 +127,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {action}
@@ -135,6 +135,10 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   )
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  running: 'Planning', awaiting_approval: 'Waiting for you', needs_clarification: 'Needs answers',
+  approved: 'Approved', rejected: 'Rejected', refused: 'Refused', failed: 'Failed', partial: 'Partial plan',
+}
 const statusTone: Record<string, Tone> = {
   running: 'blue', awaiting_approval: 'violet', needs_clarification: 'amber', approved: 'green',
   rejected: 'slate', refused: 'red', failed: 'red', partial: 'amber', draft: 'slate', planned: 'slate',
@@ -143,7 +147,7 @@ export function StatusBadge({ status }: { status: string }) {
   return (
     <Badge tone={statusTone[status] ?? 'slate'}>
       {status === 'running' && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
-      {status.replace(/_/g, ' ')}
+      {STATUS_LABEL[status] ?? status.replace(/_/g, ' ')}
     </Badge>
   )
 }

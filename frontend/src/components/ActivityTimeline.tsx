@@ -4,13 +4,13 @@ import {
   ListTree, Lightbulb, PauseCircle, Play, RefreshCw, Repeat, ShieldCheck, Shuffle, Wrench, XCircle, Gauge,
 } from 'lucide-react'
 import type { TraceEvent } from '../lib/types'
-import { cn } from '../lib/utils'
+import { clean, cn } from '../lib/utils'
 import { Badge, Spinner } from './ui'
 
 const META: Record<string, { icon: typeof Bot; color: string; label: string }> = {
   run_start: { icon: Play, color: 'text-slate-500 bg-slate-100', label: 'Start' },
   guardrail: { icon: ShieldCheck, color: 'text-emerald-700 bg-emerald-50', label: 'Guardrail' },
-  llm: { icon: Cpu, color: 'text-slate-600 bg-slate-100', label: 'LLM' },
+  llm: { icon: Cpu, color: 'text-slate-600 bg-slate-100', label: 'AI' },
   provider_switch: { icon: Shuffle, color: 'text-orange-700 bg-orange-50', label: 'Provider switch' },
   node: { icon: CircleDot, color: 'text-slate-500 bg-slate-100', label: 'Step' },
   memory: { icon: Database, color: 'text-indigo-700 bg-indigo-50', label: 'Memory' },
@@ -32,7 +32,7 @@ const META: Record<string, { icon: typeof Bot; color: string; label: string }> =
 
 function short(v: unknown, n = 5000) {
   const s = typeof v === 'string' ? v : JSON.stringify(v, null, 2)
-  return s && s.length > n ? s.slice(0, n) + '\n…' : s
+  return s && s.length > n ? s.slice(0, n) + '\n...' : s
 }
 
 function Row({ ev }: { ev: TraceEvent }) {
@@ -66,7 +66,7 @@ function Row({ ev }: { ev: TraceEvent }) {
           {typeof d.step === 'number' && <span className="text-[11px] text-slate-400">step {d.step}</span>}
           {hasDetail && <ChevronRight className={cn('ml-auto size-3.5 text-slate-300 transition-transform group-hover:text-slate-500', open && 'rotate-90')} />}
         </div>
-        <p className={cn('mt-0.5 text-sm leading-snug text-slate-800', ev.type === 'thought' && 'italic text-slate-600')}>{ev.message}</p>
+        <p className={cn('mt-0.5 text-sm leading-snug text-slate-800', ev.type === 'thought' && 'italic text-slate-600')}>{clean(ev.message)}</p>
       </button>
       {open && (
         <div className="mt-2 space-y-2">
@@ -98,7 +98,9 @@ export default function ActivityTimeline({ trace, live, compact }: { trace: Trac
   const events = showAll ? trace : trace.filter((e) => !QUIET.has(e.type) || e.data?.provider === 'rules')
   const shown = compact ? events.slice(-8) : events
   useEffect(() => {
-    if (live && !compact) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    // follow new entries only if the reader is already at the bottom
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160
+    if (live && !compact && atBottom) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [trace.length, live, compact])
 
   const counts = trace.reduce<Record<string, number>>((a, e) => ({ ...a, [e.type]: (a[e.type] ?? 0) + 1 }), {})
@@ -110,23 +112,23 @@ export default function ActivityTimeline({ trace, live, compact }: { trace: Trac
         <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <Badge tone="accent">{counts.tool_call ?? 0} tool calls</Badge>
           <Badge tone="amber">{counts.replan ?? 0} replans</Badge>
-          <Badge tone="slate">{counts.llm ?? 0} LLM calls</Badge>
+          <Badge tone="slate">{counts.llm ?? 0} AI calls</Badge>
           {(counts.provider_switch ?? 0) > 0 && <Badge tone="red">{counts.provider_switch} provider switches</Badge>}
           {(counts.retry ?? 0) + (counts.recovery ?? 0) > 0 && <Badge tone="red">{(counts.retry ?? 0) + (counts.recovery ?? 0)} retries / recoveries</Badge>}
-          {providers.length > 0 && <span>providers: {providers.join(', ')}</span>}
+          {providers.length > 0 && <span>Answered by {providers.join(', ')}</span>}
           <label className="ml-auto flex items-center gap-1.5">
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="accent-accent-700" />
-            show every LLM call
+            Show every AI call
           </label>
         </div>
       )}
-      {shown.length === 0 && !live && <p className="text-sm text-slate-500">No activity recorded.</p>}
+      {shown.length === 0 && !live && <p className="text-sm text-slate-500">Nothing recorded for this trip.</p>}
       <ol className="relative space-y-4 before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
         {shown.map((ev) => <Row key={`${ev.seq}-${ev.ts}`} ev={ev} />)}
         {live && (
           <li className="relative flex items-center gap-2 pl-10 text-sm text-slate-500">
             <span className="absolute left-0 flex size-7 items-center justify-center rounded-full bg-white ring-4 ring-white"><Spinner className="text-accent-600" /></span>
-            Agent is working…
+            Working
           </li>
         )}
       </ol>

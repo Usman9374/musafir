@@ -4,6 +4,7 @@ import type { Itinerary } from '../lib/types'
 import { pkr, shortPkr, titleCase } from '../lib/utils'
 import { Badge, Card, CardHeader, EstimateBadge, Stat } from './ui'
 
+const catName = (k: string) => (k === 'buffer' ? 'Extra' : titleCase(k))
 const CAT_COLOR: Record<string, string> = {
   transport: '#0f766e', stay: '#6366f1', food: '#f59e0b', activities: '#ec4899', buffer: '#94a3b8',
 }
@@ -36,24 +37,24 @@ export default function BudgetPanel({ it }: { it: Itinerary }) {
     run += d.est_cost_pkr * scale
     return { name: `Day ${d.day}`, day: Math.round(d.est_cost_pkr), cumulative: Math.round(run) }
   })
-  const cats = Object.entries(b.by_category).map(([k, v]) => ({ name: titleCase(k), key: k, value: v }))
+  const cats = Object.entries(b.by_category).map(([k, v]) => ({ name: catName(k), key: k, value: v }))
   const left = budget != null ? budget - it.total_est_cost_pkr : null
   const peak = Math.max(budget ?? 0, it.total_est_cost_pkr) * 1.08
   const step = peak > 200000 ? 50000 : peak > 50000 ? 20000 : 5000
   const yMax = Math.ceil(peak / step) * step
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total estimate" value={pkr(it.total_est_cost_pkr)} sub={<EstimateBadge />} icon={<Wallet className="size-4" />} />
-        <Stat label="Budget" value={pkr(budget)} sub={left == null ? 'not set' : left >= 0 ? `${pkr(left)} left` : <span className="text-red-600">{pkr(-left)} over</span>} />
-        <Stat label="Per person" value={pkr(b.per_person_pkr)} sub={`${it.constraints.travellers} traveller(s)`} />
+        <Stat label="Estimated total" value={pkr(it.total_est_cost_pkr)} sub={<EstimateBadge />} icon={<Wallet className="size-4" />} />
+        <Stat label="Budget" value={pkr(budget)} sub={left == null ? 'No budget given' : left >= 0 ? `${pkr(left)} left` : <span className="text-red-600">{pkr(-left)} over</span>} />
+        <Stat label="Per person" value={pkr(b.per_person_pkr)} sub={`${it.constraints.travellers} ${it.constraints.travellers > 1 ? 'people' : 'person'}`} />
         <Stat label="Per day" value={pkr(b.per_day_pkr)} sub={`${it.days.length} days`} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <Card>
-          <CardHeader title="Running cost against budget" subtitle="Cumulative estimate by day, contingency included" action={<EstimateBadge />} />
+          <CardHeader title="Spending day by day" subtitle="Running total, including 10% extra for surprises" action={<EstimateBadge />} />
           <div className="h-72 px-2 py-4">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={perDay} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
@@ -75,14 +76,14 @@ export default function BudgetPanel({ it }: { it: Itinerary }) {
                   <ReferenceLine y={budget} stroke="#dc2626" strokeDasharray="6 4"
                     label={{ value: `Budget ${shortPkr(budget)}`, position: 'insideTopRight', fill: '#dc2626', fontSize: 11 }} />
                 )}
-                <Area type="monotone" dataKey="day" name="That day" stroke="#6366f1" strokeWidth={1.5} fill="url(#fillDay)" />
+                <Area type="monotone" dataKey="day" name="Spent that day" stroke="#6366f1" strokeWidth={1.5} fill="url(#fillDay)" />
                 <Area type="monotone" dataKey="cumulative" name="Running total" stroke="#0f766e" strokeWidth={2} fill="url(#fillCum)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </Card>
         <Card>
-          <CardHeader title="By category" action={<EstimateBadge />} />
+          <CardHeader title="Where the money goes" />
           <div className="h-72 px-2 py-4">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cats} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
@@ -100,15 +101,15 @@ export default function BudgetPanel({ it }: { it: Itinerary }) {
       </div>
 
       <Card>
-        <CardHeader title="Line items" subtitle={`Rates: ${b.rates_version} · source ${b.source}`} action={<EstimateBadge />} />
+        <CardHeader title="Full breakdown" subtitle={`Rates from ${b.rates_version}`} />
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
-                <th className="px-5 py-2.5 font-medium">Item</th>
+                <th className="px-5 py-2.5 font-medium">What</th>
                 <th className="px-5 py-2.5 font-medium">Category</th>
-                <th className="px-5 py-2.5 font-medium">Basis</th>
-                <th className="px-5 py-2.5 text-right font-medium">Estimate</th>
+                <th className="px-5 py-2.5 font-medium">How we worked it out</th>
+                <th className="px-5 py-2.5 text-right font-medium">Cost</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -117,7 +118,7 @@ export default function BudgetPanel({ it }: { it: Itinerary }) {
                   <td className="px-5 py-2.5 text-slate-900">{l.label}</td>
                   <td className="px-5 py-2.5">
                     <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                      <span className="size-2 rounded-full" style={{ background: CAT_COLOR[l.category] ?? '#64748b' }} />{titleCase(l.category)}
+                      <span className="size-2 rounded-full" style={{ background: CAT_COLOR[l.category] ?? '#64748b' }} />{catName(l.category)}
                     </span>
                   </td>
                   <td className="px-5 py-2.5 text-xs text-slate-500">{l.basis}</td>

@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { AlertTriangle, CheckCircle2, CircleSlash, Construction, MessageSquare, SlidersHorizontal, ThumbsUp } from 'lucide-react'
+import { CheckCircle2, Construction, MessageSquare, SlidersHorizontal, ThumbsUp, X } from 'lucide-react'
 import { api, type ReplanBody } from '../lib/api'
 import type { PlanView } from '../lib/types'
-import { cn, pkr } from '../lib/utils'
-import { Button, Card, ErrorState, Input, Label, Select, Textarea } from './ui'
+import { clean, cn } from '../lib/utils'
+import { Button, ErrorState, Input, Label, Select, Textarea } from './ui'
 
 type Mode = null | 'feedback' | 'change' | 'closure'
 const CLOSURES = [
-  { v: 'babusar', l: 'Babusar Pass (N-15)' },
+  { v: 'babusar', l: 'Babusar Pass' },
   { v: 'khunjerab', l: 'Khunjerab Pass' },
-  { v: 'naran road', l: 'Naran road (above Naran)' },
+  { v: 'naran road', l: 'Road above Naran' },
 ]
 
+/** The bar under the trip title: approve, ask for changes, answer questions. */
 export default function ActionPanel({ view, onResumed }: { view: PlanView; onResumed: (v: PlanView) => void }) {
   const [mode, setMode] = useState<Mode>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -48,141 +49,113 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
     if (travellers && Number(travellers) !== c?.travellers) body.travellers = Number(travellers)
     if (stay && stay !== c?.stay_tier) body.stay_tier = stay
     if (transport && transport !== c?.transport_mode) body.transport_mode = transport
-    if (!Object.keys(body).length) { setErr('Change at least one value.'); return }
+    if (!Object.keys(body).length) { setErr('Nothing changed yet.'); return }
     run('change', () => api.replan(view.thread_id, body))
   }
 
-  // ---- clarification
   if (view.status === 'needs_clarification' && view.interrupt) {
     return (
-      <Card className="border-amber-200 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-amber-900"><MessageSquare className="size-4" /> Musafir needs a bit more</div>
-        <ul className="mt-3 space-y-1.5 text-sm text-slate-700">{(view.interrupt.questions ?? []).map((q) => <li key={q}>• {q}</li>)}</ul>
-        <Textarea rows={2} className="mt-3" value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="e.g. from Islamabad, 4 days, PKR 70,000" />
-        <Button className="mt-3 w-full" loading={busy === 'clarify'} disabled={!answer.trim()}
-          onClick={() => run('clarify', () => api.clarify(view.thread_id, answer.trim()))}>
-          Send answer
-        </Button>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div className="font-medium text-amber-900">A couple of questions first</div>
+        <ul className="mt-1 text-sm text-amber-900/80">{(view.interrupt.questions ?? []).map((q) => <li key={q}>{clean(q)}</li>)}</ul>
+        <div className="mt-3 flex gap-2">
+          <Input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="From Islamabad, 4 days, PKR 70,000"
+            onKeyDown={(e) => e.key === 'Enter' && answer.trim() && run('clarify', () => api.clarify(view.thread_id, answer.trim()))} />
+          <Button loading={busy === 'clarify'} disabled={!answer.trim()} onClick={() => run('clarify', () => api.clarify(view.thread_id, answer.trim()))}>Send</Button>
+        </div>
         {err && <div className="mt-3"><ErrorState message={err} /></div>}
-      </Card>
+      </div>
     )
   }
+  if (view.status === 'running') return null
 
-  // ---- end states
-  if (view.status !== 'awaiting_approval') {
-    if (view.status === 'running') return null
-    const ok = view.status === 'approved'
-    const Icon = ok ? CheckCircle2 : view.status === 'refused' || view.status === 'failed' ? CircleSlash : AlertTriangle
-    return (
-      <Card className={cn('p-5', ok ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200')}>
-        <div className={cn('flex items-center gap-2 text-sm font-semibold', ok ? 'text-emerald-800' : 'text-slate-800')}>
-          <Icon className="size-4" /> {ok ? 'Trip approved and saved' : `Trip ${view.status.replace(/_/g, ' ')}`}
-        </div>
-        {view.message && <p className="mt-2 text-sm text-slate-600">{view.message}</p>}
-        {view.itinerary && (
-          <>
-            <p className="mt-3 text-xs text-slate-500">You can still change it. Musafir replans from the saved state and asks you again.</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button variant="outline" size="sm" onClick={() => setMode(mode === 'change' ? null : 'change')}><SlidersHorizontal className="size-3.5" />Change</Button>
-              <Button variant="outline" size="sm" onClick={() => setMode(mode === 'closure' ? null : 'closure')}><Construction className="size-3.5" />Closure</Button>
-            </div>
-            {renderForms()}
-          </>
-        )}
-        {err && <div className="mt-3"><ErrorState message={err} /></div>}
-      </Card>
-    )
-  }
-
-  // ---- approval
-  const intr = view.interrupt
-  const over = intr?.budget_pkr != null && (intr.total_est_cost_pkr ?? 0) > intr.budget_pkr
-  return (
-    <Card className="border-violet-200 p-5 shadow-sm ring-4 ring-violet-50">
-      <div className="text-xs font-semibold uppercase tracking-wide text-violet-700">Your approval</div>
-      <div className="mt-2 flex items-baseline justify-between">
-        <span className="text-2xl font-semibold tracking-tight">{pkr(intr?.total_est_cost_pkr)}</span>
-        <span className={cn('text-xs', over ? 'text-red-600' : 'text-slate-500')}>of {pkr(intr?.budget_pkr)} budget</span>
-      </div>
-      {intr?.partial && (
-        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          This is the best partial plan: some constraints could not be met. See the issues below.
-        </p>
-      )}
-      <Button className="mt-4 w-full" loading={busy === 'approve'} onClick={() => run('approve', () => api.approve(view.thread_id, 'approve'))}>
-        <ThumbsUp className="size-4" /> Approve plan
-      </Button>
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        <Button variant="outline" size="sm" className={cn(mode === 'feedback' && 'ring-2 ring-accent-500/30')} onClick={() => setMode(mode === 'feedback' ? null : 'feedback')}>
-          <MessageSquare className="size-3.5" />Changes
-        </Button>
-        <Button variant="outline" size="sm" className={cn(mode === 'change' && 'ring-2 ring-accent-500/30')} onClick={() => setMode(mode === 'change' ? null : 'change')}>
-          <SlidersHorizontal className="size-3.5" />Edit
-        </Button>
-        <Button variant="outline" size="sm" className={cn(mode === 'closure' && 'ring-2 ring-accent-500/30')} onClick={() => setMode(mode === 'closure' ? null : 'closure')}>
-          <Construction className="size-3.5" />Closure
-        </Button>
-      </div>
-      {mode === 'feedback' && (
-        <div className="mt-4 space-y-2">
-          <Label hint="the agent reads this">Request changes</Label>
-          <Textarea rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="e.g. make it cheaper, only 4 days, we are 3 people" />
-          <div className="flex gap-2">
-            <Button size="sm" className="flex-1" loading={busy === 'reject'} disabled={!feedback.trim()}
-              onClick={() => run('reject', () => api.approve(view.thread_id, 'reject', feedback.trim()))}>Send and replan</Button>
-            <Button size="sm" variant="danger" loading={busy === 'reject-only'}
-              onClick={() => run('reject-only', () => api.approve(view.thread_id, 'reject'))}>Reject</Button>
-          </div>
-        </div>
-      )}
-      {renderForms()}
-      {err && <div className="mt-3"><ErrorState message={err} /></div>}
-    </Card>
+  const awaiting = view.status === 'awaiting_approval'
+  const approved = view.status === 'approved'
+  const tab = (m: Exclude<Mode, null>, icon: React.ReactNode, label: string) => (
+    <Button variant="outline" onClick={() => setMode(mode === m ? null : m)} className={cn(mode === m && 'border-slate-900')}>
+      {icon}{label}
+    </Button>
   )
 
-  function renderForms() {
-    if (mode === 'change') {
-      return (
-        <div className="mt-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Budget (PKR)</Label><Input type="number" step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
-            <div><Label>Days</Label><Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} /></div>
-            <div><Label>Travellers</Label><Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} /></div>
-            <div>
-              <Label>Stay</Label>
-              <Select value={stay} onChange={(e) => setStay(e.target.value)}>
-                {['budget', 'standard', 'comfort', 'luxury'].map((s) => <option key={s} value={s}>{s}</option>)}
-              </Select>
-            </div>
-          </div>
-          <div>
-            <Label>Transport</Label>
-            <Select value={transport} onChange={(e) => setTransport(e.target.value)}>
-              <option value="own_car">Own car</option><option value="hired_car">Hired car</option>
-              <option value="bus">Coach / bus</option><option value="flight">Fly where possible</option>
-            </Select>
-          </div>
-          <Button size="sm" className="w-full" loading={busy === 'change'} onClick={submitChange}>Replan with these</Button>
+  return (
+    <div className={cn('rounded-xl border p-4', awaiting ? 'border-violet-200 bg-violet-50/60' : approved ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
+          {awaiting && <div className="font-medium text-slate-900">Happy with this plan?</div>}
+          {awaiting && view.partial && <div className="text-sm text-amber-800">Some of your limits couldn't be met. The notes below say which.</div>}
+          {approved && <div className="flex items-center gap-1.5 font-medium text-emerald-800"><CheckCircle2 className="size-4" />Approved and saved</div>}
+          {!awaiting && !approved && <div className="font-medium text-slate-900">{clean(view.message) || `This trip is ${view.status.replace(/_/g, ' ')}.`}</div>}
+          {!awaiting && view.itinerary && <div className="text-sm text-slate-600">You can still change it. Musafir will replan and ask you again.</div>}
         </div>
-      )
-    }
-    if (mode === 'closure') {
-      return (
-        <div className="mt-4 space-y-3">
-          <Label>Which road is closed?</Label>
-          <Select value={closure} onChange={(e) => setClosure(e.target.value)}>
-            {CLOSURES.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}
-            <option value="other">Other…</option>
-          </Select>
-          {closure === 'other' && <Input value={closureOther} onChange={(e) => setClosureOther(e.target.value)} placeholder="road or pass name" />}
-          <Button size="sm" className="w-full" loading={busy === 'closure'}
-            disabled={closure === 'other' && !closureOther.trim()}
-            onClick={() => run('closure', () => api.replan(view.thread_id, { road_closure: closure === 'other' ? closureOther.trim() : closure }))}>
-            Report closure and reroute
+        {awaiting && (
+          <Button loading={busy === 'approve'} onClick={() => run('approve', () => api.approve(view.thread_id, 'approve'))}>
+            <ThumbsUp className="size-4" />Approve
           </Button>
+        )}
+        {view.itinerary && (
+          <>
+            {awaiting && tab('feedback', <MessageSquare className="size-4" />, 'Ask for changes')}
+            {tab('change', <SlidersHorizontal className="size-4" />, 'Edit budget or days')}
+            {tab('closure', <Construction className="size-4" />, 'Road closed')}
+          </>
+        )}
+      </div>
+
+      {mode && (
+        <div className="relative mt-4 rounded-lg border border-slate-200 bg-white p-4">
+          <button onClick={() => setMode(null)} className="absolute right-3 top-3 text-slate-400 hover:text-slate-700"><X className="size-4" /></button>
+          {mode === 'feedback' && (
+            <div className="space-y-3">
+              <Label>What should change?</Label>
+              <Textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Make it cheaper, only 4 days, we are 3 people" />
+              <div className="flex gap-2">
+                <Button loading={busy === 'reject'} disabled={!feedback.trim()}
+                  onClick={() => run('reject', () => api.approve(view.thread_id, 'reject', feedback.trim()))}>Replan</Button>
+                <Button variant="danger" loading={busy === 'reject-only'}
+                  onClick={() => run('reject-only', () => api.approve(view.thread_id, 'reject'))}>Reject the plan</Button>
+              </div>
+            </div>
+          )}
+          {mode === 'change' && (
+            <div className="grid gap-3 sm:grid-cols-6">
+              <div className="sm:col-span-2"><Label>Budget (PKR)</Label><Input type="number" step={1000} value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
+              <div><Label>Days</Label><Input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} /></div>
+              <div><Label>People</Label><Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(e.target.value)} /></div>
+              <div>
+                <Label>Hotels</Label>
+                <Select value={stay} onChange={(e) => setStay(e.target.value)}>
+                  {['budget', 'standard', 'comfort', 'luxury'].map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label>Transport</Label>
+                <Select value={transport} onChange={(e) => setTransport(e.target.value)}>
+                  <option value="own_car">Own car</option><option value="hired_car">Hired car</option>
+                  <option value="bus">Coach</option><option value="flight">Fly</option>
+                </Select>
+              </div>
+              <div className="sm:col-span-6"><Button loading={busy === 'change'} onClick={submitChange}>Replan</Button></div>
+            </div>
+          )}
+          {mode === 'closure' && (
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-48">
+                <Label>Which road is closed?</Label>
+                <Select value={closure} onChange={(e) => setClosure(e.target.value)}>
+                  {CLOSURES.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}
+                  <option value="other">Somewhere else</option>
+                </Select>
+              </div>
+              {closure === 'other' && <div className="min-w-48 flex-1"><Label>Road or pass</Label><Input value={closureOther} onChange={(e) => setClosureOther(e.target.value)} /></div>}
+              <Button loading={busy === 'closure'} disabled={closure === 'other' && !closureOther.trim()}
+                onClick={() => run('closure', () => api.replan(view.thread_id, { road_closure: closure === 'other' ? closureOther.trim() : closure }))}>
+                Find another route
+              </Button>
+            </div>
+          )}
         </div>
-      )
-    }
-    return null
-  }
+      )}
+      {err && <div className="mt-3"><ErrorState message={err} /></div>}
+    </div>
+  )
 }

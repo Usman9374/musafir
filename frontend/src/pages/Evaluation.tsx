@@ -2,6 +2,7 @@ import { BarChart3, ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
 import { titleCase } from '../lib/utils'
+import { Page } from '../components/Layout'
 import { Badge, Card, CardHeader, EmptyState, ErrorState, PageHeader, Spinner, Stat } from '../components/ui'
 
 type Row = Record<string, unknown>
@@ -9,7 +10,7 @@ type Row = Record<string, unknown>
 function fmt(v: unknown): string {
   if (typeof v === 'number') return v <= 1 && v >= 0 && !Number.isInteger(v) ? `${(v * 100).toFixed(1)}%` : v.toLocaleString()
   if (typeof v === 'boolean') return v ? 'yes' : 'no'
-  if (v == null) return '—'
+  if (v == null) return ''
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 
@@ -53,13 +54,13 @@ export default function Evaluation() {
   const cases = (d?.cases ?? []) as Row[]
   const safety = (d?.safety ?? []) as Row[]
   return (
-    <div>
-      <PageHeader title="Evaluation" subtitle="Task success, tool correctness, budget adherence, faithfulness, latency and safety results." />
+    <Page>
+      <PageHeader title="Evaluation" subtitle="How well Musafir does on our test trips and safety tests." />
       {res.loading && <Spinner />}
       {res.error && <ErrorState message={res.error} onRetry={res.reload} />}
       {d && !d.available && (
-        <EmptyState icon={<BarChart3 className="size-5" />} title="No evaluation run yet">
-          {d.message ?? 'Run the evaluation script and the results show up here.'}
+        <EmptyState icon={<BarChart3 className="size-5" />} title="No results yet">
+          Run the tests and the results show up here.
           <div className="mt-2 font-mono text-xs text-slate-400">python -m evaluation.run_eval</div>
         </EmptyState>
       )}
@@ -74,6 +75,6 @@ export default function Evaluation() {
           <Table title="Safety tests" rows={safety} icon={<ShieldCheck className="size-4" />} />
         </div>
       )}
-    </div>
+    </Page>
   )
 }

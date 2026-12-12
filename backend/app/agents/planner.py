@@ -921,7 +921,7 @@ def build_itinerary(state: dict) -> dict:
     sources = sorted({s for k, v in obs.items() if k.startswith("knowledge:") for s in v.get("sources", [])})
     geometry, points = _map_data(state, c)
     dest_names = " and ".join(c.destinations)
-    title = f"{c.days}-day trip: {c.origin} to {dest_names}"
+    title = f"{c.origin} to {dest_names}, {c.days} days"
     summary = (f"{c.days} days from {c.origin} to {dest_names} for {c.travellers} traveller(s), "
                f"{c.transport_mode.replace('_', ' ')} with {c.stay_tier} stays. Estimated cost PKR {total:,}"
                + (f" against a budget of PKR {c.budget_pkr:,}." if c.budget_pkr else "."))
@@ -975,6 +975,8 @@ def _map_data(state: dict, c: Constraints) -> tuple[list[list[float]], list[dict
 ENRICH_INSTRUCTIONS = """Here is a day-by-day trip skeleton built from tool results, plus guide extracts and weather.
 Write short, practical text for each day. Do not change any numbers, places, dates, drive times or costs, and do not
 add paid activities. Use only facts from the guide extracts and weather data.
+Write plainly, like a local friend giving directions. No em dashes or en dashes, no arrows, no filler words
+like "breathtaking", "nestled" or "unforgettable". Short sentences.
 
 Return JSON: {{"summary": "2-3 sentences", "days": [{{"day": 1, "title": "short title", "tips": ["1-2 short tips"]}}],
 "trade_off_reasons": {{"<topic>": "one sentence that explains the recommendation using the numbers given"}}}}
