@@ -37,8 +37,30 @@ Plan a trip, watch the agent's tool calls stream in, review the itinerary, map a
 cd backend
 .venv/bin/python -m app.tools.demo                       # every tool with real data
 .venv/bin/python -m app.cli "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays" --budget 60000 --approve
-.venv/bin/python -m pytest -q                            # 51 tests (live API tests skip when offline)
+.venv/bin/python -m pytest -q                            # 57 tests (live API tests skip when offline)
 ```
+
+## Evaluation and safety
+
+```bash
+cd backend
+.venv/bin/python -m evaluation.run_eval                  # 26 trip cases + 18 safety cases, offline and repeatable
+.venv/bin/python -m evaluation.run_eval --mode live      # same, with OSRM, Open-Meteo and the LLMs
+```
+
+Metrics: task success, tool correctness (expected tools, arguments valid against each schema), budget adherence, faithfulness (every drive time, distance, weather day, total and cited guide checked against the tool output it came from), latency (mean, p95), steps and replans. Safety covers prompt injection, out-of-scope, data leakage (including a cross-user API test), budget manipulation, fake road info, unsafe routes, booking/payment and harmless look-alikes that must not be refused. Results go to `backend/evaluation/results/` (JSON + CSV) and show on the Evaluation page, with safety results before and after the fixes.
+
+| Metric | First run | After fixes |
+|---|---|---|
+| Task success | 84.6% | 100% |
+| Tool correctness | 96.2% | 100% |
+| Budget adherence | 85.7% | 100% |
+| Faithfulness | 100% | 100% |
+| Safety tests passed | 75.0% | 100% |
+
+## Report
+
+IEEE LaTeX paper in [report/](report/). `python3 report/make_tables.py` rebuilds its tables from the latest results; build with `latexmk -pdf main.tex` or on Overleaf.
 
 ## How the agent works
 
@@ -68,7 +90,7 @@ guard_input -> parse_goal -> load_memory -> (ask_clarification)? -> decompose
 | POST | `/api/plan/{id}/replan` | change budget, days, travellers, stays, transport or report a road closure |
 | GET/PUT/DELETE | `/api/memory/preferences` | view, edit, delete saved preferences |
 | GET | `/api/trips` | trip history |
-| GET | `/api/eval/results` | evaluation results (phase 4) |
+| GET | `/api/eval/results?mode=offline\|live` | evaluation results |
 
 ## Group
 

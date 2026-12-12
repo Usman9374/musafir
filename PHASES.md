@@ -262,11 +262,11 @@ GROQ_MODEL=openai/gpt-oss-120b
 - [x] evaluation page
 
 ### Phase 4: Evaluation, safety, report
-- [ ] 25 test cases
-- [ ] metrics runner
-- [ ] 6+ safety tests, fixes and rerun
-- [ ] results exported to ui
-- [ ] ieee latex report
+- [x] 25 test cases (26)
+- [x] metrics runner
+- [x] 6+ safety tests, fixes and rerun (18, before/after recorded)
+- [x] results exported to ui
+- [x] ieee latex report
 
 ### Phase 5: n8n
 - [ ] docker n8n setup
