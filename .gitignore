@@ -1,0 +1,28 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# runtime data
+backend/data/*
+!backend/data/.gitkeep
+
+# node
+node_modules/
+dist/
+
+# os / editors
+.DS_Store
+.vscode/
+.idea/
+
+# notes not meant for the repo
+inst.md

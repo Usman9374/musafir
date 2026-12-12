@@ -1,0 +1,52 @@
+"""Settings loaded from backend/.env and the environment."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    groq_model: str = "llama-3.3-70b-versatile"
+
+    llm_timeout_seconds: float = 30.0
+    http_timeout_seconds: float = 15.0
+    musafir_data_dir: str = "data"
+
+    # agent limits
+    max_agent_steps: int = 8
+    max_replans: int = 3
+    max_tool_retries: int = 2
+
+    user_agent: str = "musafir-trip-planner/0.1 (student project)"
+
+    @property
+    def data_dir(self) -> Path:
+        p = Path(self.musafir_data_dir)
+        if not p.is_absolute():
+            p = BACKEND_DIR / p
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def guides_dir(self) -> Path:
+        return BACKEND_DIR / "knowledge" / "guides"
+
+    @property
+    def has_llm(self) -> bool:
+        return bool(self.gemini_api_key or self.groq_api_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
