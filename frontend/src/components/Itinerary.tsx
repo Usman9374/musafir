@@ -91,7 +91,7 @@ export default function Itinerary({ it }: { it: It }) {
           )}
         </div>
         <div className="h-80 overflow-hidden rounded-xl border border-slate-200">
-          {it.map_points.length > 0 ? <RouteMap geometry={it.route_geometry} points={it.map_points} />
+          {it.map_points.length > 0 || it.route_geometry.length > 1 ? <RouteMap geometry={it.route_geometry} points={it.map_points} />
             : <div className="flex h-full items-center justify-center text-sm text-slate-400">No route to show</div>}
         </div>
       </section>

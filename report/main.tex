@@ -229,6 +229,16 @@ validation, approval) and two recovery paths (tool retry with backoff then fallb
 \label{fig:graph}
 \end{figure}
 
+\subsection{External automation (n8n)}
+Around the FastAPI service, self-hosted n8n handles webhook intake, status polling, branching, retries, and post-approval notifications while keeping the entire planning loop inside LangGraph. The trip-request workflow calls \texttt{POST /api/plan?direct=true} (bypassing forwarding when \texttt{USE\_N8N=true} to prevent loops), polls \texttt{GET /api/plan/\{id\}} every 5\,s, returns valid itineraries or refusal/clarification messages directly, and retries failed, timed-out, or partial runs up to three times. A second webhook workflow fires from \texttt{finalize} only after human approval when \texttt{N8N\_NOTIFY\_WEBHOOK} is configured, formatting a summary that marks all costs as estimates with no bookings made.
+% Uncomment after capturing n8n execution screenshots into report/figures/:
+% \begin{figure}[t]
+% \centering
+% \includegraphics[width=\columnwidth]{figures/n8n_trip.png}
+% \caption{n8n trip-request workflow showing polling, status branching, and retry loop.}
+% \label{fig:n8n}
+% \end{figure}
+
 \subsection{Validation}\label{sec:validate}
 \texttt{validate} is code, not an LLM judgement. Errors: total over budget; day count mismatch; no day at the
 destination; a drive day over 13\,h; a route crossing a closed pass; daily costs that do not add up; any figure not
@@ -420,12 +430,12 @@ guardrails are transparent and fast but brittle to new phrasings, as our own fix
 second layer would help. The offline evaluation tests the agent's control logic deterministically but not the LLM's
 choices; a larger live evaluation with paid quota is future work. Routing falls back to a small cached table when
 OSRM is unreachable. Users are identified by a name, not authenticated. Future work: real authentication, flights
-and bus timetables, multi-user group trips, the n8n notification workflow (Phase 5), and Urdu input.
+and bus timetables, multi-user group trips, and Urdu input.
 
 % ---------------------------------------------------------------
 \section{Individual Contributions}
 \textbf{Syed Gohar Hussain:} agent and orchestration: LangGraph state and graph, planner, ReAct loop, conditional
-branches, replanning, approval interrupt and recovery paths.
+branches, replanning, approval interrupt, recovery paths, and n8n workflow integration.
 \textbf{Muhammad Usman:} tools, APIs and memory: route, weather and budget tools, LLM fallback client, SQLite
 long-term memory, ChromaDB knowledge base and guides.
 \textbf{Ahmed Raza:} front end and evaluation: React UI, agent timeline, itinerary map and budget charts, test and

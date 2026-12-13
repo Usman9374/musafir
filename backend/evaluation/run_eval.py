@@ -488,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     tmp = tempfile.mkdtemp(prefix="musafir-eval-")
     os.environ["MUSAFIR_DATA_DIR"] = tmp
+    os.environ["USE_N8N"] = "false"
+    os.environ["N8N_TRIP_WEBHOOK"] = os.environ["N8N_NOTIFY_WEBHOOK"] = ""
     if args.mode == "offline":
         # no LLM keys are read in offline mode, so results don't depend on quota
         os.environ["GEMINI_API_KEY"] = os.environ["GROQ_API_KEY"] = ""

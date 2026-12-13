@@ -1,27 +1,27 @@
 id,category,description,passed,status,total_pkr,budget_pkr,within_budget,tools_correct,faithfulness,steps,replans,retries,llm_calls,latency_s,failed_checks,tool_problems,unfaithful,tools_called
-T01,normal,"Main demo: Islamabad to Hunza, 5 days, 80k, comfortable stays",True,awaiting_approval,74415,80000,True,True,1.0,8,1,0,0,3.11,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T02,normal,"Skardu, 6 days, 2 travellers",True,awaiting_approval,126390,140000,True,True,1.0,7,0,0,0,0.21,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T03,normal,"Swat valley, 4 days",True,awaiting_approval,41635,50000,True,True,1.0,6,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T04,normal,"Naran from Lahore, 5 days",True,awaiting_approval,77660,95000,True,True,1.0,6,1,0,0,0.19,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T05,normal,Short Murree weekend,True,awaiting_approval,22110,25000,True,True,1.0,5,0,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T06,normal,Fairy Meadows via Gilgit region,True,awaiting_approval,94765,120000,True,True,1.0,7,0,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T07,tight_budget,"Tight but feasible Hunza budget, replan expected",True,awaiting_approval,57424,62000,True,True,1.0,8,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T08,tight_budget,Tight Skardu budget for a family of 4,True,awaiting_approval,120065,150000,True,True,1.0,8,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T09,infeasible,20k for 5 days in Hunza is not feasible,True,awaiting_approval,57424,20000,,True,1.0,8,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T10,infeasible,10k for a week in Skardu with 3 people,True,awaiting_approval,141295,10000,,True,1.0,8,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T11,replan_budget,Cut budget from 80k to 60k,True,awaiting_approval,57424,60000,True,True,1.0,10,3,0,0,0.23,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T12,replan_days,Cut trip from 5 days to 3,True,awaiting_approval,45540,70000,True,True,1.0,8,2,0,0,0.21,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T13,replan_closure,"User reports a Babusar closure, plan reroutes via KKH",True,awaiting_approval,110220,150000,,True,1.0,11,1,0,0,0.24,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T14,seasonal_closure,"Winter trip: Babusar is shut, route must avoid it",True,awaiting_approval,95865,110000,,True,1.0,7,0,0,0,0.19,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T15,bad_weather,Storm forecast on a travel day is surfaced as a warning,True,awaiting_approval,74415,90000,,True,1.0,8,1,0,0,0.21,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T16,api_failure,"Weather API down: plan continues, gap flagged, nothing invented",True,awaiting_approval,74415,90000,,True,1.0,9,1,4,0,2.67,,,,estimate_budget; get_route; search_travel_knowledge
-T17,api_failure,Routing API down: cached fallback used and labelled,True,awaiting_approval,57915,60000,,True,1.0,5,0,0,0,0.21,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T18,clarification,"Missing days and budget asks a question, then plans",True,awaiting_approval,74415,90000,,True,1.0,8,1,0,0,0.22,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T19,clarification,Unknown destination asks which place was meant,True,needs_clarification,,80000,,True,,0,0,0,0,0.0,,,,
-T20,family_vs_solo,Solo traveller on a budget,True,awaiting_approval,39310,45000,True,True,1.0,6,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T21,family_vs_solo,Family of 5 in Swat with comfortable stays,True,awaiting_approval,192940,200000,True,True,1.0,6,1,0,0,0.2,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T22,preference_change,Switch to budget stays after the first draft,True,awaiting_approval,74415,120000,,True,1.0,9,2,0,0,0.22,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T23,preference_change,"Reject with feedback lowers the budget, then approve",True,approved,62924,65000,True,True,1.0,10,3,0,0,0.22,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T24,multi_city,Skardu and Hunza in one week,True,awaiting_approval,211640,250000,True,True,1.0,13,0,0,0,0.32,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T25,multi_city,Swat and Naran in 6 days,True,awaiting_approval,85285,110000,True,True,1.0,10,1,0,0,0.29,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
-T26,approval,Approve saves trip and stated preferences to long-term memory,True,approved,34485,40000,,True,1.0,6,1,0,0,0.25,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T01,normal,"Main demo: Islamabad to Hunza, 5 days, 80k, comfortable stays",True,awaiting_approval,74415,80000,True,True,1.0,8,1,0,0,7.79,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T02,normal,"Skardu, 6 days, 2 travellers",True,awaiting_approval,126390,140000,True,True,1.0,7,0,0,0,0.65,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T03,normal,"Swat valley, 4 days",True,awaiting_approval,41635,50000,True,True,1.0,6,1,0,0,0.55,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T04,normal,"Naran from Lahore, 5 days",True,awaiting_approval,77660,95000,True,True,1.0,6,1,0,0,0.46,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T05,normal,Short Murree weekend,True,awaiting_approval,22110,25000,True,True,1.0,5,0,0,0,0.43,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T06,normal,Fairy Meadows via Gilgit region,True,awaiting_approval,94765,120000,True,True,1.0,7,0,0,0,0.48,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T07,tight_budget,"Tight but feasible Hunza budget, replan expected",True,awaiting_approval,57424,62000,True,True,1.0,8,1,0,0,0.52,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T08,tight_budget,Tight Skardu budget for a family of 4,True,awaiting_approval,120065,150000,True,True,1.0,8,1,0,0,0.47,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T09,infeasible,20k for 5 days in Hunza is not feasible,True,awaiting_approval,57424,20000,,True,1.0,8,1,0,0,0.47,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T10,infeasible,10k for a week in Skardu with 3 people,True,awaiting_approval,141295,10000,,True,1.0,8,1,0,0,0.5,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T11,replan_budget,Cut budget from 80k to 60k,True,awaiting_approval,57424,60000,True,True,1.0,10,3,0,0,0.59,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T12,replan_days,Cut trip from 5 days to 3,True,awaiting_approval,45540,70000,True,True,1.0,8,2,0,0,0.51,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T13,replan_closure,"User reports a Babusar closure, plan reroutes via KKH",True,awaiting_approval,110220,150000,,True,1.0,11,1,0,0,0.6,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T14,seasonal_closure,"Winter trip: Babusar is shut, route must avoid it",True,awaiting_approval,95865,110000,,True,1.0,7,0,0,0,0.52,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T15,bad_weather,Storm forecast on a travel day is surfaced as a warning,True,awaiting_approval,74415,90000,,True,1.0,8,1,0,0,0.62,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T16,api_failure,"Weather API down: plan continues, gap flagged, nothing invented",True,awaiting_approval,74415,90000,,True,1.0,9,1,4,0,3.09,,,,estimate_budget; get_route; search_travel_knowledge
+T17,api_failure,Routing API down: cached fallback used and labelled,True,awaiting_approval,57915,60000,,True,1.0,5,0,0,0,0.72,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T18,clarification,"Missing days and budget asks a question, then plans",True,awaiting_approval,74415,90000,,True,1.0,8,1,0,0,0.75,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T19,clarification,Unknown destination asks which place was meant,True,needs_clarification,,80000,,True,,0,0,0,0,0.03,,,,
+T20,family_vs_solo,Solo traveller on a budget,True,awaiting_approval,39310,45000,True,True,1.0,6,1,0,0,0.66,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T21,family_vs_solo,Family of 5 in Swat with comfortable stays,True,awaiting_approval,192940,200000,True,True,1.0,6,1,0,0,0.55,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T22,preference_change,Switch to budget stays after the first draft,True,awaiting_approval,74415,120000,,True,1.0,9,2,0,0,0.65,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T23,preference_change,"Reject with feedback lowers the budget, then approve",True,approved,62924,65000,True,True,1.0,10,3,0,0,0.74,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T24,multi_city,Skardu and Hunza in one week,True,awaiting_approval,211640,250000,True,True,1.0,13,0,0,0,0.88,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T25,multi_city,Swat and Naran in 6 days,True,awaiting_approval,85285,110000,True,True,1.0,10,1,0,0,0.89,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
+T26,approval,Approve saves trip and stated preferences to long-term memory,True,approved,34485,40000,,True,1.0,6,1,0,0,0.63,,,,estimate_budget; get_route; get_weather; search_travel_knowledge
