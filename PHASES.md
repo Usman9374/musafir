@@ -269,8 +269,9 @@ GROQ_MODEL=openai/gpt-oss-120b
 - [x] ieee latex report
 
 ### Phase 5: n8n
-- [ ] docker n8n setup
-- [ ] trip request workflow with if and retry
-- [ ] post-approval notify workflow
-- [ ] backend toggle
-- [ ] exported workflow json and screenshots
+- [x] docker n8n setup
+- [x] trip request workflow with if and retry
+- [x] post-approval notify workflow
+- [x] backend toggle
+- [x] exported workflow json (`n8n/trip_request.json`, `n8n/notify_approved.json`)
+- [ ] n8n execution screenshots for the report

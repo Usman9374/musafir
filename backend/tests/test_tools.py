@@ -162,3 +162,9 @@ def test_knowledge_hunza_stay():
 
 def test_place_finder():
     assert common.find_places_in_text("5 days from Islamabad to Karimabad") == ["islamabad", "hunza"]
+    assert common.find_places_in_text("1 day from Multan to Sukkar") == ["multan", "sukkur"]
+
+
+def test_knowledge_filters_irrelevant_destination():
+    r = search_travel_knowledge("Sukkur where to stay main sights", 4)
+    assert r["results"] == [] and r["sources"] == []

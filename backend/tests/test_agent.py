@@ -358,3 +358,66 @@ def test_closed_pass_named_in_goal_is_not_a_destination(env):
     v = env.view(tid)
     assert v["constraints"]["destinations"] == ["Hunza"]
     assert any("closed on these dates" in a for a in v["constraints"]["assumptions"])
+
+
+def test_llm_provider_groq_ignores_gemini(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setenv("GROQ_API_KEY", "fake-groq-key")
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    get_settings.cache_clear()
+    try:
+        c = LLMClient()
+        assert [p[0] for p in c.providers] == ["groq"]
+        assert get_settings().has_llm is True
+    finally:
+        get_settings.cache_clear()
+
+
+def test_single_rate_limited_provider_skips_during_cooldown():
+    class _RateLimited:
+        calls = 0
+
+        def invoke(self, msgs):
+            _RateLimited.calls += 1
+            raise RuntimeError("429 Rate limit reached")
+
+    c = LLMClient([("groq", "q", lambda: _RateLimited())])
+    with pytest.raises(LLMUnavailable):
+        c.invoke([])
+    with pytest.raises(LLMUnavailable):
+        c.invoke([])
+    assert _RateLimited.calls == 1
+
+
+def test_explicit_one_traveller_not_overwritten_by_memory(env):
+    sqlite_store.get_store().set_preferences("solo_u", {"travellers": 3}, source="user")
+    tid = env.start("2 days, Sargodha to Murree, PKR 40,000, 1 travellers", user_id="solo_u", sync=True)
+    v = env.view(tid)
+    assert v["constraints"]["travellers"] == 1
+
+
+def test_map_points_fallback_and_irrelevant_guides_filtered(env, monkeypatch):
+    import app.workflows.trip_graph as tg
+    from langchain_core.tools import StructuredTool
+    import app.tools as tools_pkg
+
+    monkeypatch.setattr(route_mod, "geocode", lambda n: {"name": n, "lat": 29.39 if "Bahawal" in n else 30.15, "lon": 71.68 if "Bahawal" in n else 71.52, "source": "nominatim"})
+    monkeypatch.setattr(tg, "geocode", lambda n: {"name": n, "lat": 29.39 if "Bahawal" in n else 30.15, "lon": 71.68 if "Bahawal" in n else 71.52, "source": "nominatim"})
+
+    def fake_route(origin, destination, closures=None, travel_date=None):
+        return {
+            "origin": {"name": origin, "lat": 30.15, "lon": 71.52},
+            "destination": {"name": destination, "lat": 29.39, "lon": 71.68},
+            "distance_km": 100.0, "duration_hours": 1.8, "via": [], "crosses": [],
+            "closures_avoided": [], "notes": [], "source": "osrm",
+            "geometry": [[71.52, 30.15], [71.68, 29.39]],
+        }
+
+    rt = StructuredTool.from_function(func=fake_route, name="get_route", description="fake route", args_schema=route_mod.RouteInput)
+    monkeypatch.setitem(tools_pkg.TOOLS_BY_NAME, "get_route", rt)
+    tid = env.start("2 days, Multan to Sukkar, PKR 30,000", sync=True)
+    it = env.view(tid)["itinerary"]
+    assert [p["name"] for p in it["map_points"]] == ["Multan", "Sukkur"]
+    assert len(it["route_geometry"]) >= 2
+    assert not (set(it["sources"]) & {"islamabad.md", "naran_kaghan.md", "seasonal_closures.md", "skardu.md"})
+    assert any("No local destination guide" in l for l in it["limitations"])

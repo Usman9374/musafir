@@ -32,6 +32,19 @@ npm run dev                   # http://localhost:5173 (backend must be on :8000)
 
 Plan a trip, watch the agent's tool calls stream in, review the itinerary, map and budget, cut the budget or days, report a road closure, and approve. See [frontend/README.md](frontend/README.md).
 
+## n8n automation (Phase 5)
+
+```bash
+# without Docker (Node.js 24+ and `npm install -g n8n`)
+cd n8n
+./start-local.ps1             # http://localhost:5678
+
+# or with Docker
+docker compose up -d          # http://localhost:5678
+```
+
+Import [n8n/trip_request.json](n8n/trip_request.json) and [n8n/notify_approved.json](n8n/notify_approved.json), activate both workflows, and optionally set `USE_N8N=true`, `N8N_TRIP_WEBHOOK`, and `N8N_NOTIFY_WEBHOOK` in `backend/.env`. See [n8n/README.md](n8n/README.md).
+
 ## Try it from the terminal
 
 ```bash
