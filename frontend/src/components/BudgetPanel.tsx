@@ -101,14 +101,14 @@ export default function BudgetPanel({ it }: { it: Itinerary }) {
       </div>
 
       <Card>
-        <CardHeader title="Full breakdown" subtitle={`Rates from ${b.rates_version}`} />
+        <CardHeader title="Full breakdown" />
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
                 <th className="px-5 py-2.5 font-medium">What</th>
                 <th className="px-5 py-2.5 font-medium">Category</th>
-                <th className="px-5 py-2.5 font-medium">How we worked it out</th>
+                <th className="px-5 py-2.5 font-medium">Details</th>
                 <th className="px-5 py-2.5 text-right font-medium">Cost</th>
               </tr>
             </thead>

@@ -18,3 +18,8 @@ body { @apply bg-white text-slate-900 antialiased; font-feature-settings: "cv11"
 .leaflet-container { font-family: var(--font-sans); }
 .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 9999px; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

@@ -19,7 +19,7 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [feedback, setFeedback] = useState('')
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState<Record<string, string>>({})
   const c = view.constraints
   const [budget, setBudget] = useState(String(c?.budget_pkr ?? ''))
   const [days, setDays] = useState(String(c?.days ?? ''))
@@ -58,14 +58,36 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
   }
 
   if (view.status === 'needs_clarification' && view.interrupt) {
+    const missing = view.interrupt.missing ?? []
+    const questions = view.interrupt.questions ?? []
+    const unknown = questions.filter((q) => q.startsWith("I couldn't find"))
+    const fields = [
+      (missing.includes('destination') || unknown.length > 0) && { k: 'place', label: unknown.length ? 'Correct place name' : 'Where do you want to go?', type: 'text', placeholder: 'Multan' },
+      missing.includes('days') && { k: 'days', label: 'How many days?', type: 'number', placeholder: '3' },
+      missing.includes('budget_pkr') && { k: 'budget', label: 'Total budget in PKR', type: 'number', placeholder: '60000' },
+    ].filter((f): f is { k: string; label: string; type: string; placeholder: string } => !!f)
+    const ready = fields.every((f) => answer[f.k]?.trim())
+    const send = () => {
+      if (!ready || busy) return
+      const problem = checkWhole(answer.days ?? '', 'Days', 1, LIMITS.maxDays) || checkWhole(answer.budget ?? '', 'Budget', 1000, LIMITS.maxBudget)
+      if (problem) { setErr(problem); return }
+      const text = [answer.place?.trim(), answer.days && `${answer.days} days`, answer.budget && `PKR ${answer.budget}`].filter(Boolean).join(', ')
+      run('clarify', () => api.clarify(view.thread_id, text))
+    }
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <div className="font-medium text-amber-900">A couple of questions first</div>
-        <ul className="mt-1 text-sm text-amber-900/80">{(view.interrupt.questions ?? []).map((q) => <li key={q}>{clean(q)}</li>)}</ul>
-        <div className="mt-3 flex gap-2">
-          <Input maxLength={1000} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="From Islamabad, 4 days, PKR 70,000"
-            onKeyDown={(e) => e.key === 'Enter' && answer.trim() && run('clarify', () => api.clarify(view.thread_id, answer.trim()))} />
-          <Button loading={busy === 'clarify'} disabled={!answer.trim()} onClick={() => run('clarify', () => api.clarify(view.thread_id, answer.trim()))}>Send</Button>
+        <div className="font-medium text-amber-900">Fill this in and press Continue</div>
+        {unknown.map((q) => <p key={q} className="mt-1 text-sm text-amber-900/80">{clean(q)}</p>)}
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          {fields.map((f) => (
+            <div key={f.k} className="min-w-44 flex-1">
+              <Label>{f.label}</Label>
+              <Input type={f.type} maxLength={100} placeholder={f.placeholder} value={answer[f.k] ?? ''}
+                onChange={(e) => setAnswer({ ...answer, [f.k]: e.target.value })}
+                onKeyDown={(e) => e.key === 'Enter' && send()} />
+            </div>
+          ))}
+          <Button loading={busy === 'clarify'} disabled={!ready} onClick={send}>Continue</Button>
         </div>
         {err && <div className="mt-3"><ErrorState message={err} /></div>}
       </div>
@@ -85,11 +107,11 @@ export default function ActionPanel({ view, onResumed }: { view: PlanView; onRes
     <div className={cn('rounded-xl border p-4', awaiting ? 'border-violet-200 bg-violet-50/60' : approved ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white')}>
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          {awaiting && <div className="font-medium text-slate-900">Happy with this plan?</div>}
+          {awaiting && <div className="font-medium text-slate-900">Your plan is ready</div>}
+          {awaiting && !view.partial && <div className="text-sm text-slate-600">Read it below. Press Approve to save it, or change anything you don't like.</div>}
           {awaiting && view.partial && <div className="text-sm text-amber-800">Some of your limits couldn't be met. The notes below say which.</div>}
-          {approved && <div className="flex items-center gap-1.5 font-medium text-emerald-800"><CheckCircle2 className="size-4" />Approved and saved</div>}
+          {approved && <div className="flex items-center gap-1.5 font-medium text-emerald-800"><CheckCircle2 className="size-4" />Saved to My trips</div>}
           {!awaiting && !approved && <div className="font-medium text-slate-900">{clean(view.message) || `This trip is ${view.status.replace(/_/g, ' ')}.`}</div>}
-          {!awaiting && view.itinerary && <div className="text-sm text-slate-600">You can still change it. Musafir will replan and ask you again.</div>}
         </div>
         {awaiting && (
           <Button loading={busy === 'approve'} onClick={() => run('approve', () => api.approve(view.thread_id, 'approve'))}>

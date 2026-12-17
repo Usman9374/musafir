@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, ChevronDown, CloudSun, Map as MapIcon, ShieldCheck, Wallet, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAsync, useUser } from '../lib/hooks'
 import { checkTripForm, LIMITS } from '../lib/checks'
@@ -15,11 +15,15 @@ const EXAMPLES = [
   { label: 'Skardu, one week', text: 'Islamabad to Skardu for a week, adventure, 2 travellers, PKR 150,000' },
   { label: 'Cheap weekend in Swat', text: 'Weekend in Swat from Peshawar, cheap stays, 25000 rupees' },
 ]
-const STEPS = [
-  { icon: MapIcon, title: 'Real routes', text: 'Drive times come from OSRM, with mountain roads and closed passes taken into account.' },
-  { icon: CloudSun, title: 'Live weather', text: 'Each day shows the Open-Meteo forecast, with a warning on bad travel days.' },
-  { icon: Wallet, title: 'Fits your budget', text: 'If the plan costs too much, Musafir swaps stays or transport until it fits.' },
-  { icon: ShieldCheck, title: 'You decide', text: 'Nothing is saved until you approve. Change the budget or days at any time.' },
+const POPULAR = [
+  { name: 'Hunza', line: 'Forts, Attabad Lake, Passu', text: '5 days, Islamabad to Hunza, PKR 120,000' },
+  { name: 'Skardu', line: 'Lakes, Shigar, cold desert', text: '6 days, Islamabad to Skardu, PKR 150,000' },
+  { name: 'Swat', line: 'Malam Jabba, Kalam, rivers', text: '4 days, Islamabad to Swat, PKR 70,000' },
+  { name: 'Murree', line: 'Pine hills, Nathia Gali', text: '3 days, Lahore to Murree, PKR 60,000' },
+  { name: 'Lahore', line: 'Fort, Badshahi, food streets', text: '3 days, Islamabad to Lahore, PKR 60,000' },
+  { name: 'Multan', line: 'Shrines, old city, pottery', text: '3 days, Lahore to Multan, PKR 60,000' },
+  { name: 'Karachi', line: 'Beaches, old town, seafood', text: '5 days, Lahore to Karachi, PKR 150,000' },
+  { name: 'Gwadar', line: 'Coastline and fish harbour', text: '6 days, Karachi to Gwadar, PKR 160,000' },
 ]
 
 export default function NewTrip() {
@@ -91,14 +95,11 @@ export default function NewTrip() {
 
   return (
     <>
-      <section className="border-b border-slate-200 bg-gradient-to-b from-accent-50 to-white">
-        <form onSubmit={submit} className="mx-auto max-w-3xl px-5 pb-10 pt-14 text-center">
+      <section>
+        <form onSubmit={submit} className="mx-auto max-w-3xl px-5 pb-4 pt-8 text-center">
           <h1 className="text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">Where do you want to go?</h1>
-          <p className="mx-auto mt-3 max-w-xl text-base text-slate-600">
-            Describe your trip. Musafir checks the roads, the weather and the costs, then gives you a plan for each day.
-          </p>
 
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-lg shadow-slate-200/60 focus-within:border-accent-500">
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-lg shadow-slate-200/60 focus-within:border-accent-500">
             <textarea
               rows={2}
               maxLength={2000}
@@ -190,19 +191,20 @@ export default function NewTrip() {
         </form>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-10">
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(({ icon: Icon, title, text }) => (
-            <div key={title}>
-              <Icon className="size-5 text-accent-700" />
-              <h3 className="mt-2 font-semibold text-slate-900">{title}</h3>
-              <p className="mt-1 text-sm text-slate-600">{text}</p>
-            </div>
+      <section className="mx-auto max-w-6xl px-5 py-4">
+        <h2 className="text-lg font-semibold">Popular trips</h2>
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {POPULAR.map((d) => (
+            <button type="button" key={d.name} onClick={() => { setGoal(d.text); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+              className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-accent-500 hover:bg-accent-50/40">
+              <div className="font-semibold text-slate-900">{d.name}</div>
+              <div className="mt-0.5 text-xs text-slate-500">{d.line}</div>
+            </button>
           ))}
         </div>
 
         {recent.data && recent.data.length > 0 && (
-          <div className="mt-12">
+          <div className="mt-6">
             <div className="flex items-baseline justify-between">
               <h2 className="text-lg font-semibold">Your recent trips</h2>
               <Link to="/trips" className="text-sm text-accent-700 hover:underline">See all</Link>

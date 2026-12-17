@@ -39,7 +39,7 @@ export interface DayPlan {
   drive_hours: number
   distance_km: number
   stops: string[]
-  stay: { area?: string; tier?: string; est_cost_per_night_pkr?: number } | null
+  stay: { area?: string; tier?: string; hotels?: { name: string; map_url: string }[]; est_cost_per_night_pkr?: number } | null
   activities: Activity[]
   meals: string[]
   weather: Weather | null

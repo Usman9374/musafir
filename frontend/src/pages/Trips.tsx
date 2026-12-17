@@ -20,7 +20,7 @@ export default function Trips() {
 
   return (
     <Page>
-      <PageHeader title="My trips" subtitle="Every plan you've made. Open one to see it or change it."
+      <PageHeader title="My trips"
         action={<Button onClick={() => nav('/')}><Plus className="size-4" />New trip</Button>} />
       {trips.loading && <Spinner />}
       {trips.error && <ErrorState message={trips.error} onRetry={trips.reload} />}

@@ -60,14 +60,13 @@ export default function Memory() {
 
   return (
     <Page>
-      <PageHeader title="Preferences"
-        subtitle="Musafir uses these when your request leaves something out. It only saves what you add here or what a trip you approved used." />
+      <PageHeader title="Preferences" subtitle="Used when your request leaves something out." />
       {prefs.loading && <Spinner />}
       {prefs.error && <ErrorState message={prefs.error} onRetry={prefs.reload} />}
       {prefs.data && (
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <Card>
-            <CardHeader title={`Saved for ${userId}`} icon={<Brain className="size-4" />}
+            <CardHeader title="Saved" icon={<Brain className="size-4" />}
               action={prefs.data.preferences.length > 0 && <Button size="sm" variant="danger" onClick={() => remove()}><Trash2 className="size-3.5" />Delete all</Button>} />
             {prefs.data.preferences.length === 0 ? (
               <div className="p-5"><EmptyState title="Nothing saved yet">Add one on the right, or approve a trip.</EmptyState></div>

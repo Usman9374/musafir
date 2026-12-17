@@ -79,7 +79,10 @@ export function useTrip(id: string) {
     es.onerror = () => {
       closeStream()
       // fall back to polling once; the run may already be over
-      setTimeout(() => refresh().then((v) => v?.status === 'running' && openStream()), 1200)
+      setTimeout(() => refresh().then((v) => {
+        if (!v) setError("We couldn't find this trip. It may have been deleted.")
+        else if (v.status === 'running') openStream()
+      }), 1200)
     }
   }, [id, refresh, closeStream])
 

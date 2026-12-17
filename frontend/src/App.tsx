@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { UserContext } from './lib/hooks'
@@ -9,8 +8,9 @@ import Memory from './pages/Memory'
 import Evaluation from './pages/Evaluation'
 
 export default function App() {
-  const [userId, setUserId] = useState(() => localStorage.getItem('musafir.user') || 'demo')
-  useEffect(() => localStorage.setItem('musafir.user', userId), [userId])
+  // single-user app: there is no sign in
+  const userId = 'demo'
+  const setUserId = () => {}
   return (
     <UserContext.Provider value={{ userId, setUserId }}>
       <Routes>

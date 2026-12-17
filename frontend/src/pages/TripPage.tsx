@@ -60,7 +60,7 @@ function HowPlanned({ view, trace, live }: { view: PlanView | null; trace: Param
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
       <div><ActivityTimeline trace={trace} live={live} /></div>
-      <aside className="space-y-8 text-sm lg:sticky lg:top-20 lg:self-start">
+      <aside className="space-y-6 text-sm lg:sticky lg:top-4 lg:self-start">
         {view?.sub_goals && view.sub_goals.length > 0 && (
           <section>
             <h3 className="font-semibold">Tasks <span className="font-normal text-slate-500">{view.sub_goals.filter((g) => g.status === 'done').length} of {view.sub_goals.length} done</span></h3>
@@ -91,7 +91,7 @@ function HowPlanned({ view, trace, live }: { view: PlanView | null; trace: Param
         )}
         {view?.stats && (
           <section className="text-slate-500">
-            {view.stats.steps} steps, {view.stats.llm_calls} AI calls, {view.stats.replans} replans, {view.stats.retries} retries. Prompt {view.stats.prompt_version}.
+            {view.stats.steps} steps, {view.stats.llm_calls} AI calls, {view.stats.replans} replans
           </section>
         )}
       </aside>
@@ -125,14 +125,14 @@ export default function TripPage() {
   const tabs: { k: Tab; label: string; show: boolean }[] = [
     { k: 'days', label: 'Day by day', show: hasPlan },
     { k: 'costs', label: 'Costs', show: hasPlan },
-    { k: 'how', label: 'How it was planned', show: true },
+    { k: 'how', label: 'Agent activity', show: true },
   ]
 
   return (
     <>
-      <section className="border-b border-slate-200 bg-slate-50">
-        <div className="mx-auto max-w-6xl px-5 pt-6">
-          <Link to="/trips" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="size-4" />My trips</Link>
+      <section>
+        <div className="mx-auto max-w-6xl px-5 pt-4">
+          <Link to="/trips" className="print:hidden inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="size-4" />My trips</Link>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-6">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -145,20 +145,30 @@ export default function TripPage() {
           </div>
 
           {running && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
-              <Spinner className="size-5 text-accent-600" />
-              <div className="flex-1">
-                <div className="font-medium">Checking roads, weather and prices</div>
-                {total > 0 && (
-                  <div className="mt-2 h-1.5 rounded-full bg-slate-100">
-                    <div className="h-full rounded-full bg-accent-600 transition-all" style={{ width: `${(done / total) * 100}%` }} />
-                  </div>
-                )}
+            <div className="mt-4 rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center gap-3">
+                <Spinner className="size-5 text-accent-600" />
+                <div className="flex-1">
+                  <div className="font-medium">Making your plan. This takes about 30 seconds.</div>
+                  <div className="text-sm text-slate-500">You don't need to do anything yet.</div>
+                </div>
+                {total > 0 && <span className="text-sm text-slate-500">{done} of {total}</span>}
               </div>
-              {total > 0 && <span className="text-sm text-slate-500">{done} of {total}</span>}
+              {total > 0 && (
+                <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
+                  {view?.sub_goals?.map((g) => (
+                    <li key={g.id} className="flex gap-2">
+                      {g.status === 'done' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                        : g.status === 'failed' ? <XCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+                        : <Circle className="mt-0.5 size-4 shrink-0 text-slate-300" />}
+                      <span className="text-slate-700">{clean(g.description)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
-          {view && !running && <div className="mt-5"><ActionPanel key={`${view.status}-${view.version}-${view.stats.replans}`} view={view} onResumed={resumed} /></div>}
+          {view && !running && <div className="mt-4 print:hidden"><ActionPanel key={`${view.status}-${view.version}-${view.stats.replans}`} view={view} onResumed={resumed} /></div>}
 
           {!running && issues.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
@@ -171,7 +181,7 @@ export default function TripPage() {
             </ul>
           )}
 
-          <nav className="mt-5 flex gap-6">
+          <nav className="mt-4 flex gap-6 border-b border-slate-100 print:hidden">
             {tabs.filter((t) => t.show).map(({ k, label }) => (
               <button key={k} onClick={() => setTab(k)}
                 className={cn('-mb-px border-b-2 pb-3 text-sm font-medium transition-colors',
@@ -183,7 +193,7 @@ export default function TripPage() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl px-5 py-8">
+      <div className="mx-auto max-w-6xl px-5 py-5">
         {tab === 'days' && hasPlan && <Itinerary it={view!.itinerary!} />}
         {tab === 'costs' && hasPlan && <BudgetPanel it={view!.itinerary!} />}
         {tab === 'how' && <HowPlanned view={view} trace={trace} live={running} />}
