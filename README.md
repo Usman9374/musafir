@@ -51,7 +51,7 @@ Import [n8n/trip_request.json](n8n/trip_request.json) and [n8n/notify_approved.j
 cd backend
 .venv/bin/python -m app.tools.demo                       # every tool with real data
 .venv/bin/python -m app.cli "5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortable stays" --budget 60000 --approve
-.venv/bin/python -m pytest -q                            # 90 tests (live API tests skip when offline)
+.venv/bin/python -m pytest -q                            # 109 tests (live API tests skip when offline)
 ```
 
 ## Evaluation and safety
