@@ -30,7 +30,9 @@ DEFAULT_ORIGIN = "Islamabad"
 DEFAULT_LEAD_DAYS = 7
 
 STOPOVER_TOWNS = ["naran", "kaghan", "balakot", "chilas", "dasu", "besham", "gilgit", "abbottabad", "swat",
-                  "muzaffarabad", "murree", "shogran"]
+                  "muzaffarabad", "murree", "shogran",
+                  "lahore", "multan", "bahawalpur", "sukkur", "hyderabad", "faisalabad", "sargodha", "rahim yar khan",
+                  "dera ghazi khan", "khuzdar", "quetta", "sahiwal"]
 AIRPORT_FOR = {"hunza": "gilgit", "gilgit": "gilgit", "passu": "gilgit", "fairy meadows": "gilgit",
                "skardu": "skardu", "shigar": "skardu", "khaplu": "skardu", "deosai": "skardu",
                "chitral": "chitral"}
@@ -49,7 +51,7 @@ MOUNTAIN_GUIDES = {"seasonal_closures.md", "kkh_road_safety.md"}
 
 def _is_mountain_trip(c: Constraints) -> bool:
     return bool(c.closures) or any(
-        _key(d) in PROFILES or ((lookup_place(d) or {}).get("lat", 0) >= 34.0)
+        (_key(d) in PROFILES and not PROFILES[_key(d)].get("city")) or ((lookup_place(d) or {}).get("lat", 0) >= 34.0)
         for d in c.destinations
     )
 
@@ -130,6 +132,35 @@ PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
+def _city(base: str, food: str, days: list[tuple[str, list[str]]]) -> dict[str, Any]:
+    return {"city": True, "base": base, "food": food,
+            "days": [{"title": t, "activities": [], "free": places} for t, places in days]}
+
+
+PROFILES.update({
+    "lahore": _city("Lahore", "nihari and food on Gawalmandi or Fort Road", [
+        ("Walled City", ["Lahore Fort", "Badshahi Mosque", "Wazir Khan Mosque"]),
+        ("Gardens and museums", ["Shalimar Gardens", "Lahore Museum", "Minar-e-Pakistan"])]),
+    "multan": _city("Multan", "sohan halwa and local karahi", [
+        ("Shrines and the old fort", ["Shrine of Shah Rukn-e-Alam", "Shrine of Bahauddin Zakariya", "Qila Kohna Qasim Bagh"]),
+        ("Old city", ["Ghanta Ghar", "Hussain Agahi bazaar", "Multani blue pottery shops"])]),
+    "karachi": _city("Karachi", "biryani and seafood", [
+        ("Old Karachi", ["Mazar-e-Quaid", "Frere Hall", "Empress Market"]),
+        ("The coast", ["Clifton beach", "Do Darya", "Port Grand"])]),
+    "islamabad": _city("Islamabad", "food at Saidpur village or Monal", [
+        ("City sights", ["Faisal Mosque", "Daman-e-Koh", "Pakistan Monument"])]),
+    "peshawar": _city("Peshawar", "chapli kebab and namkeen gosht", [
+        ("Old city", ["Qissa Khwani bazaar", "Mahabat Khan Mosque", "Peshawar Museum"])]),
+    "quetta": _city("Quetta", "sajji", [("Around Quetta", ["Hanna Lake", "Urak valley"])]),
+    "gwadar": _city("Gwadar", "fresh seafood", [("The coast", ["Hammerhead viewpoint", "Padi Zirr beach", "Gwadar fish harbour"])]),
+    "bahawalpur": _city("Bahawalpur", "local Saraiki food", [("Palaces and desert", ["Noor Mahal", "Bahawalpur Museum", "Derawar Fort day trip"])]),
+    "faisalabad": _city("Faisalabad", "Punjabi food", [("City sights", ["Clock Tower and the eight bazaars", "Jinnah Garden"])]),
+    "sialkot": _city("Sialkot", "Punjabi food", [("City sights", ["Iqbal Manzil", "Sialkot Fort"])]),
+    "hyderabad": _city("Hyderabad", "Sindhi biryani", [("City sights", ["Pacco Qillo", "Sindh Museum"])]),
+    "sukkur": _city("Sukkur", "palla fish", [("On the Indus", ["Lansdowne Bridge", "Sadhu Bela", "Sukkur Barrage"])]),
+})
+
+
 # ---------------------------------------------------------------- parsing
 
 PREF_WORDS = {
@@ -147,27 +178,52 @@ def _parse_amount(text: str) -> int | None:
     m = re.search(r"(?:pkr|rs\.?|rupees)\s*(\d+(?:\.\d+)?)\s*(k|lac|lakh|thousand)?", t) or re.search(
         r"(\d+(?:\.\d+)?)\s*(k|lac|lakh|thousand)?\s*(?:pkr|rs\b|rupees)", t
     ) or re.search(r"budget(?: of| is|:)?\s*(\d+(?:\.\d+)?)\s*(k|lac|lakh|thousand)?", t) or re.search(
-        r"\b(\d+(?:\.\d+)?)\s*(k|lac|lakh)\b", t)
+        r"\b(\d+(?:\.\d+)?)\s*(k|lac|lakh|hazaar|hazar)\b", t)
     if not m:
+        # a bare amount like "3 days 50000"; skip dates and years
+        for bare in re.finditer(r"(?<![\d./-])(\d{4,7})(?![\d./-])", t):
+            n = int(bare.group(1))
+            if n >= 3000 and not 2020 <= n <= 2040:
+                return n
         return None
     n = float(m.group(1))
     unit = (m.group(2) or "").lower()
     if unit in ("k", "thousand"):
+        n *= 1000
+    elif unit in ("hazaar", "hazar"):
         n *= 1000
     elif unit in ("lac", "lakh"):
         n *= 100000
     return int(n)
 
 
+_NOT_A_PLACE = {"i", "want", "go", "trip", "plan", "travel", "drive", "road", "a", "an", "the", "my", "me", "we", "us", "days",
+                "day", "week", "weekend", "from", "going", "back", "tour", "visit", "family", "cheap", "need", "like", "please"}
+
+
+def _stated_origin(low: str) -> str | None:
+    """The start place as typed: "from okara", or "sialkot to ...". May be a place we have to geocode."""
+    end = r"(?=\s+(?:to|towards|se|for|in|with|on|by|and)\b|\s*[,.;\d]|\s*$)"
+    for pat in (rf"\bfrom\s+([a-z][a-z' -]*?){end}", r"^\s*([a-z][a-z' -]*?)\s+(?:to|se|->)\s+"):
+        m = re.search(pat, low)
+        if not m:
+            continue
+        name = m.group(1).strip()
+        hit = lookup_place(name)
+        if hit:
+            return hit["name"].lower()
+        words = name.split()
+        if 0 < len(words) <= 3 and len(name) >= 3 and not set(words) & _NOT_A_PLACE and not find_places_in_text(name):
+            return name
+    return None
+
+
 def parse_goal_rules(text: str, today: date | None = None) -> Constraints:
     today = today or date.today()
     low = text.lower()
     places = find_places_in_text(text)
-    origin = None
-    m = re.search(r"\bfrom\s+([a-z ]+?)\s+(?:to|towards)\b", low)
-    if m and lookup_place(m.group(1).strip()):
-        origin = lookup_place(m.group(1).strip())["name"].lower()
-    elif len(places) >= 2:
+    origin = _stated_origin(low)
+    if origin is None and len(places) >= 2:
         origin = places[0]
     if origin is None:
         for p in places:
@@ -523,11 +579,23 @@ def step_limit(state: dict) -> int:
     return get_settings().max_agent_steps + 4 * max(n - 1, 0)
 
 
+def _densify(geom: list[list[float]], step_km: float = 5.0) -> list[list[float]]:
+    """OSRM's simplified line has points tens of km apart on a motorway, so fill in between them."""
+    if len(geom) < 2:
+        return list(geom)
+    out = [geom[0]]
+    for (lo1, la1), (lo2, la2) in zip(geom, geom[1:]):
+        n = max(1, int(haversine_km(la1, lo1, la2, lo2) // step_km) + 1)
+        out += [[lo1 + (lo2 - lo1) * k / n, la1 + (la2 - la1) * k / n] for k in range(1, n + 1)]
+    return out
+
+
 def pick_stopover(route: dict) -> str | None:
     """A town near the middle of the route (by drive time), taken from the route geometry."""
     geom = route.get("geometry") or []
     if len(geom) < 3:
         return None
+    dense = _densify(geom)
     from app.tools.route import MOUNTAIN_FACTOR, MOUNTAIN_LAT
 
     # weight mountain segments so the split is balanced by drive time, not distance
@@ -543,11 +611,13 @@ def pick_stopover(route: dict) -> str | None:
         if town in (o, d):
             continue
         g = GAZETTEER[town]
-        dists = [haversine_km(g["lat"], g["lon"], la, lo) for lo, la in geom]
+        plains = g["lat"] < 33.0
+        line = dense if plains else geom
+        dists = [haversine_km(g["lat"], g["lon"], la, lo) for lo, la in line]
         i = min(range(len(dists)), key=dists.__getitem__)
-        if dists[i] > 10:
+        if dists[i] > (20 if plains else 10):
             continue
-        frac = cum[i] / total
+        frac = i / len(line) if plains else cum[i] / total
         if 0.3 <= frac <= 0.7 and abs(frac - 0.5) < best_score:
             best, best_score = town, abs(frac - 0.5)
     return best
@@ -972,7 +1042,7 @@ def build_itinerary(state: dict) -> dict:
     for d in c.destinations:
         dk = _key(d)
         has_local_guide = any(src in GUIDE_PLACES and dk in GUIDE_PLACES[src] for src in sources)
-        if not has_local_guide and dk not in PROFILES:
+        if not has_local_guide and (dk not in PROFILES or PROFILES[dk].get("city")):
             limitations.append(f"No local destination guide for {d} in the knowledge base; general estimates and live route/weather data were used.")
         off = PROFILES.get(dk, {}).get("off_season")
         if off and month in off["months"]:
@@ -988,10 +1058,10 @@ def build_itinerary(state: dict) -> dict:
     geometry, points = _map_data(state, c)
     dest_names = " and ".join(c.destinations)
     title = f"{c.origin} to {dest_names}, {c.days} days"
-    summary = (f"{c.days} days from {c.origin} to {dest_names} for {c.travellers} traveller(s), "
+    summary = (f"{c.days} days from {c.origin} to {dest_names} for {c.travellers} {'person' if c.travellers == 1 else 'people'}, "
                f"{c.transport_mode.replace('_', ' ')} with {c.stay_tier} stays. Estimated cost PKR {total:,}"
                + (f" against a budget of PKR {c.budget_pkr:,}." if c.budget_pkr else "."))
-    if month in (11, 12, 1, 2, 3):
+    if month in (11, 12, 1, 2, 3) and _is_mountain_trip(c):
         summary += " Winter trip: expect very cold nights and shorter daylight."
     return {
         "title": title, "summary": summary, "constraints": _current_assumptions(c).model_dump(), "days": days_out,
@@ -1017,7 +1087,8 @@ def _day_title(d: dict, plan: dict) -> str:
 def _meals(day: dict, prof: dict) -> list[str]:
     if day["kind"] == "stay":
         return ["Breakfast at the hotel", f"Lunch: try {prof.get('food', 'local food')}", "Dinner at the hotel or a local restaurant"]
-    return ["Early breakfast before leaving", "Lunch at a roadside stop on the way", "Dinner at the overnight stop"]
+    meals = ["Early breakfast before leaving", "Lunch at a roadside stop on the way"]
+    return meals if day["kind"] == "return" else meals + ["Dinner at the overnight stop"]
 
 
 def _map_data(state: dict, c: Constraints) -> tuple[list[list[float]], list[dict]]:

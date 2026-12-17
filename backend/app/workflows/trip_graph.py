@@ -28,6 +28,7 @@ from app.memory.sqlite_store import clean_preference, get_store
 from app.schemas import Constraints
 from app.tools import TOOLS_BY_NAME
 from app.tools.common import ToolError
+from app.tools.hotels import add_hotels
 from app.tools.route import geocode
 from app.workflows.trace import event, llm_events
 
@@ -133,6 +134,12 @@ def parse_goal(state: TripState, config: RunnableConfig) -> dict:
         except ToolError:
             unknown.append(d)
             data["destinations"].remove(d)
+    if data.get("origin"):
+        try:
+            geocode(data["origin"])
+        except ToolError:
+            unknown.insert(0, data["origin"])
+            data["origin"] = None
     for n in closed_notes:
         evs.append(event(tid, "guardrail", "parse_goal", n))
     evs.append(event(tid, "node", "parse_goal", "constraints extracted", constraints=data, unknown_places=unknown,
@@ -176,8 +183,21 @@ def ask_clarification(state: TripState, config: RunnableConfig) -> dict:
     if g and not g.allowed and g.category not in ("out_of_scope",):
         return {"status": "refused", "final_message": g.message,
                 "trace": [event(tid, "guardrail", "ask_clarification", f"refused answer: {g.category}")]}
-    return {"goal": f"{state['goal']}. {text}", "clarify_rounds": rounds + 1,
+    goal, unknown = state["goal"], state.get("unknown_places") or []
+    reply = _read_answer(text, state.get("missing") or [])
+    if len(unknown) == 1 and re.fullmatch(r"[A-Za-z][A-Za-z .'-]{2,59}", text.strip()):
+        # the answer to "couldn't find X" is the corrected name
+        goal, reply = re.sub(re.escape(unknown[0]), text.strip(), goal, flags=re.I), ""
+    return {"goal": f"{goal}. {reply}" if reply else goal, "clarify_rounds": rounds + 1,
             "trace": [event(tid, "human", "ask_clarification", "user answered", questions=questions, answer=text[:300])]}
+
+
+def _read_answer(text: str, missing: list[str]) -> str:
+    """People answer "3" or "3, 50000". Label bare numbers with the field that was asked for."""
+    out = text
+    if "days" in missing and not re.search(r"\d+\s*-?\s*(?:days?|din|nights?)\b", text, re.I):
+        out = re.sub(r"(?<![\d,.])([1-9]|[12]\d|30)(?![\d,.]*\d)(?!\s*(?:k|lac|lakh|people|persons))", r"\1 days", out, count=1, flags=re.I)
+    return out
 
 
 def after_clarify(state: TripState) -> str:
@@ -298,6 +318,7 @@ def draft_itinerary(state: TripState, config: RunnableConfig) -> dict:
     if "booking_requested" in (state.get("flags") or []):
         itin["limitations"].append(booking_note())
     itin["summary"] = scrub_output(itin["summary"])
+    add_hotels(itin)
     evs.append(event(tid, "node", "draft_itinerary", f"drafted {len(itin['days'])} days, estimate PKR {itin['total_est_cost_pkr']:,}",
                      total=itin["total_est_cost_pkr"], days=len(itin["days"])))
     return {"itinerary": itin, "trace": evs, "llm_calls": state.get("llm_calls", 0) + (meta["provider"] != "rules")}

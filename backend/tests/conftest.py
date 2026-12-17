@@ -35,3 +35,8 @@ def tmp_data_dir(tmp_path, monkeypatch):
     get_settings.cache_clear()
     yield tmp_path
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def no_hotel_lookups(monkeypatch):
+    monkeypatch.setattr("app.tools.hotels.find_hotels", lambda area, limit=3: [])

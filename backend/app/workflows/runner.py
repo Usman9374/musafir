@@ -38,6 +38,11 @@ class TripRunner:
         return {"configurable": {"thread_id": tid}, "recursion_limit": 120}
 
     def _launch(self, tid: str, payload: Any, sync: bool) -> None:
+        if not bus.since(tid, 0):
+            # after a restart the live bus is empty: reload the saved trace so new events keep counting up
+            saved = (self.graph.get_state(self._config(tid)).values or {}).get("trace", [])
+            for ev in saved:
+                bus.publish(tid, {k: v for k, v in ev.items() if k != "seq"})
         with self._lock:
             if tid in self._running:
                 raise Busy(f"trip {tid} is already running")
@@ -120,10 +125,14 @@ class TripRunner:
             status = "awaiting_approval" if intr.get("type") == "approval" else "needs_clarification"
         else:
             status = v.get("status", "unknown")
+        message = v.get("final_message")
+        if status == "running" and not running:
+            # nothing is working on it any more (server restarted mid-run): don't leave the page spinning
+            status, message = "failed", "Planning was interrupted. Please start the trip again."
         return {
             "thread_id": tid, "status": status, "goal": v.get("goal"), "constraints": v.get("constraints"),
             "sub_goals": v.get("sub_goals"), "itinerary": v.get("itinerary"), "validation": v.get("validation"),
-            "interrupt": intr, "message": v.get("final_message"), "partial": v.get("partial", False),
+            "interrupt": intr, "message": message, "partial": v.get("partial", False),
             "replan_history": v.get("replan_history", []), "limitations": v.get("limitations", []),
             "stats": {"steps": v.get("total_steps", 0), "retries": v.get("retry_count", 0),
                       "replans": len(v.get("replan_history", [])), "llm_calls": v.get("llm_calls", 0),
