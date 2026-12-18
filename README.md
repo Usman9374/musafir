@@ -8,6 +8,12 @@ Give it a goal like *"5 days, Islamabad to Hunza, PKR 80,000, scenic, comfortabl
 
 **Full documentation with screenshots: [Word file](docs/Musafir_Documentation.docx) or [Markdown](docs/DOCUMENTATION.md).** Build roadmap: [PHASES.md](PHASES.md).
 
+## Windows: one click
+
+Double-click **`run.bat`** in the repo root. It checks for Python 3.10+ and Node, creates the venv, installs backend and frontend packages (only when they change), creates `backend/.env`, asks once for the Groq and Gemini API keys, loads the travel guides, starts both servers and opens http://localhost:5173. The keys are saved only in `backend/.env`, which git ignores.
+
+On first visit, create an account on the sign-up page. The **Ask Musafir** button (bottom right) is a quick-answer chat for Pakistan travel questions; it understands slang and Roman Urdu, refuses anything off-topic, and never changes your trips.
+
 ## Backend quick start
 
 ```bash
@@ -105,6 +111,9 @@ guard_input -> parse_goal -> load_memory -> (ask_clarification)? -> decompose
 | GET/PUT/DELETE | `/api/memory/preferences` | view, edit, delete saved preferences |
 | GET | `/api/trips` | trip history |
 | GET | `/api/eval/results?mode=offline\|live` | evaluation results |
+| POST | `/api/auth/signup`, `/api/auth/login` | create an account or sign in; returns a bearer token |
+| GET/POST | `/api/auth/me`, `/api/auth/logout` | current account, sign out |
+| POST | `/api/chat` | Ask Musafir quick answers (`message`, optional `history`) |
 
 ## Group
 

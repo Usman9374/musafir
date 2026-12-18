@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
 from app.agents.prompts import load_prompt
+from app.auth import router as auth_router
+from app.chat import router as chat_router
 from app.config import BACKEND_DIR, get_settings
 from app.memory.sqlite_store import ALLOWED_PREFS, get_store
 from app.schemas import (TRIP_ID_PATTERN, USER_ID_PATTERN, ApproveRequest, ClarifyRequest, PlanRequest,
@@ -36,6 +38,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(auth_router)
+app.include_router(chat_router)
 
 
 TripId = PathParam(..., pattern=TRIP_ID_PATTERN, description="trip id returned by POST /api/plan")
