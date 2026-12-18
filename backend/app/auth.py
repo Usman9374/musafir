@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from app import firebase
 from app.config import get_settings
 
 PBKDF2_ROUNDS = 200_000
@@ -134,6 +135,18 @@ class AuthStore:
             row = self._conn.execute("SELECT * FROM accounts WHERE id=?", (cur.lastrowid,)).fetchone()
         return self._public(row)
 
+    def upsert_external(self, email: str, name: str) -> dict:
+        """Account for someone who signed in with Firebase (Google or email). No local password."""
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
+            if not row:
+                cur = self._conn.execute(
+                    "INSERT INTO accounts(email, name, password_hash, created_at) VALUES (?,?,?,?)",
+                    (email, name, "!firebase", _now()))
+                self._conn.commit()
+                row = self._conn.execute("SELECT * FROM accounts WHERE id=?", (cur.lastrowid,)).fetchone()
+        return self._public(row)
+
     def login(self, email: str, password: str) -> dict:
         n, until = self._fails.get(email, (0, 0.0))
         if until > time.time():
@@ -241,6 +254,37 @@ def signup(body: SignupBody) -> dict:
 def login(body: LoginBody) -> dict:
     store = get_auth_store()
     user = store.login(body.email, body.password)
+    return {"token": store.create_session(user), "user": user}
+
+
+class FirebaseBody(BaseModel):
+    id_token: str = Field(..., min_length=20, max_length=4096)
+    name: str | None = Field(None, max_length=80)
+
+
+@router.get("/config")
+def auth_config() -> dict:
+    """Lets the frontend know whether Firebase sign in is available."""
+    return {"firebase": firebase.enabled()}
+
+
+@router.post("/firebase")
+def firebase_login(body: FirebaseBody) -> dict:
+    """Exchange a Firebase ID token (email or Google sign in) for a Musafir session."""
+    if not firebase.enabled():
+        raise HTTPException(503, "Firebase sign in is not set up on the server.")
+    try:
+        claims = firebase.verify_id_token(body.id_token)
+    except Exception:
+        raise HTTPException(401, "Could not verify your sign in. Try again.")
+    email = (claims.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(400, "Your account has no email address.")
+    name = " ".join((claims.get("name") or body.name or email.split("@")[0]).split())[:60] or "Traveller"
+    store = get_auth_store()
+    user = store.upsert_external(email, name)
+    provider = (claims.get("firebase") or {}).get("sign_in_provider", "unknown")
+    firebase.save_profile(claims["uid"], email, user["name"], provider, user["user_id"])
     return {"token": store.create_session(user), "user": user}
 
 

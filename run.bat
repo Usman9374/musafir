@@ -88,6 +88,16 @@ if "!GROQ_API_KEY!!GEMINI_API_KEY!"=="" (
   if not "!GEMINI_API_KEY!"=="" echo [ok] Gemini key set
 )
 
+rem ---------- 4b. Firebase (sign in with Google / email) ----------
+if exist "backend\secrets\firebase-service-account.json" (
+  echo [ok] Firebase service account found - profiles will be saved to Firestore
+) else (
+  echo [!] backend\secrets\firebase-service-account.json not found.
+  echo     Sign in with Google and email still works. To also save profiles to Firestore,
+  echo     create the folder backend\secrets and put the service account file there
+  echo     named firebase-service-account.json  ^(ask Usman for it, never commit it^).
+)
+
 rem ---------- 5. frontend packages ----------
 set "NPM_STAMP=frontend\node_modules\.lock_installed"
 set "NEED_NPM=1"

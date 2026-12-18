@@ -1,5 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
+} from 'firebase/auth'
 import { ApiError } from './api'
+import { firebaseAuth, googleProvider } from './firebase'
 
 export interface Account {
   user_id: string
@@ -89,6 +93,35 @@ export function passwordStrength(pw: string): 0 | 1 | 2 | 3 | 4 {
   return Math.min(4, s) as 0 | 1 | 2 | 3 | 4
 }
 
+// ---- Firebase error messages ----
+
+function firebaseCode(e: unknown): string | null {
+  const c = (e as { code?: unknown } | null)?.code
+  return typeof c === 'string' && c.startsWith('auth/') ? c : null
+}
+
+const FB_MESSAGES: Record<string, string> = {
+  'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
+  'auth/invalid-credential': 'Email or password is incorrect.',
+  'auth/wrong-password': 'Email or password is incorrect.',
+  'auth/user-not-found': 'Email or password is incorrect.',
+  'auth/invalid-email': 'Enter a valid email address, like name@example.com.',
+  'auth/weak-password': 'That password is too weak. Use at least 8 characters with a letter and a number.',
+  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
+  'auth/network-request-failed': "Can't reach the internet. Check your connection and try again.",
+  'auth/popup-blocked': 'Your browser blocked the Google pop-up. Allow pop-ups for this site and try again.',
+  'auth/unauthorized-domain': 'This address is not allowed for Google sign in. Open the app at http://localhost:5173.',
+  'auth/operation-not-allowed': 'This sign in method is switched off in Firebase.',
+  'auth/user-disabled': 'This account has been disabled.',
+}
+
+function toApiError(e: unknown): Error {
+  if (e instanceof ApiError) return e
+  const code = firebaseCode(e)
+  if (code) return new ApiError(400, FB_MESSAGES[code] ?? `Sign in failed (${code}).`)
+  return e instanceof Error ? e : new Error(String(e))
+}
+
 // ---- context ----
 
 interface AuthCtx {
@@ -96,6 +129,7 @@ interface AuthCtx {
   ready: boolean
   login: (email: string, password: string) => Promise<void>
   signup: (name: string, email: string, password: string) => Promise<void>
+  google: () => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -118,23 +152,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.user)
   }
 
+  // Firebase proves who you are; the backend checks that proof and starts a Musafir session.
+  const exchange = async (idToken: string, name?: string) => {
+    finish(await authReq('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ id_token: idToken, name }) }))
+  }
+
   const login = useCallback(async (email: string, password: string) => {
-    finish(await authReq('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password }) }))
+    try {
+      const cred = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
+      await exchange(await cred.user.getIdToken())
+    } catch (e) {
+      const code = firebaseCode(e)
+      // accounts made before Firebase was added still sign in with the old local route
+      if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') {
+        try {
+          finish(await authReq('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password }) }))
+          return
+        } catch { /* show the Firebase message below */ }
+      }
+      throw toApiError(e)
+    }
   }, [])
 
   const signup = useCallback(async (name: string, email: string, password: string) => {
-    finish(await authReq('/api/auth/signup', {
-      method: 'POST', body: JSON.stringify({ name: name.trim().replace(/\s+/g, ' '), email: email.trim(), password }),
-    }))
+    const clean = name.trim().replace(/\s+/g, ' ')
+    try {
+      const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
+      await updateProfile(cred.user, { displayName: clean })
+      await exchange(await cred.user.getIdToken(true), clean)
+    } catch (e) {
+      throw toApiError(e)
+    }
+  }, [])
+
+  const google = useCallback(async () => {
+    try {
+      const cred = await signInWithPopup(firebaseAuth, googleProvider)
+      await exchange(await cred.user.getIdToken(), cred.user.displayName ?? undefined)
+    } catch (e) {
+      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(firebaseCode(e) ?? '')) return
+      throw toApiError(e)
+    }
   }, [])
 
   const logout = useCallback(async () => {
     try { await authReq('/api/auth/logout', { method: 'POST' }) } catch { /* sign out locally anyway */ }
+    try { await signOut(firebaseAuth) } catch { /* ignore */ }
     localStorage.removeItem(TOKEN_KEY)
     setUser(null)
   }, [])
 
-  return <Ctx.Provider value={{ user, ready, login, signup, logout }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user, ready, login, signup, google, logout }}>{children}</Ctx.Provider>
 }
 
 export function useAuth() {

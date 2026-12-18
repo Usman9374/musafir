@@ -107,3 +107,35 @@ def test_chat_uses_llm_and_scrubs(client, monkeypatch):
     assert "₹" not in j["answer"] and "Rs 20,000" in j["answer"]
     assert "gsk_" not in j["answer"]
     assert "Pakistan" in seen["system"]
+
+
+def test_firebase_login_creates_session(client, monkeypatch):
+    from app import firebase
+
+    monkeypatch.setattr(firebase, "enabled", lambda: True)
+    monkeypatch.setattr(firebase, "verify_id_token", lambda t: {
+        "uid": "fb123", "email": "Gohar@Example.com", "name": "Gohar Ali",
+        "firebase": {"sign_in_provider": "google.com"}})
+    saved = {}
+    monkeypatch.setattr(firebase, "save_profile", lambda *a: saved.update(args=a))
+    r = client.post("/api/auth/firebase", json={"id_token": "x" * 40})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["user"]["email"] == "gohar@example.com" and body["user"]["user_id"].startswith("u_")
+    assert saved["args"][0] == "fb123" and saved["args"][2] == "Gohar Ali"
+    h = {"Authorization": f"Bearer {body['token']}"}
+    assert client.get("/api/auth/me", headers=h).json()["email"] == "gohar@example.com"
+    # same person again keeps the same account
+    again = client.post("/api/auth/firebase", json={"id_token": "x" * 40}).json()
+    assert again["user"]["user_id"] == body["user"]["user_id"]
+
+
+def test_firebase_rejects_bad_token(client, monkeypatch):
+    from app import firebase
+
+    def boom(t):
+        raise ValueError("bad token")
+
+    monkeypatch.setattr(firebase, "enabled", lambda: True)
+    monkeypatch.setattr(firebase, "verify_id_token", boom)
+    assert client.post("/api/auth/firebase", json={"id_token": "x" * 40}).status_code == 401

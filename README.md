@@ -118,3 +118,14 @@ guard_input -> parse_goal -> load_memory -> (ask_clarification)? -> decompose
 ## Group
 
 Syed Gohar Hussain (230930), Muhammad Usman (230966), Ahmed Raza (230958)
+
+## Firebase sign in
+
+Sign in and sign up use Firebase Authentication (email and password, and Google). The browser signs in with
+Firebase, then the backend checks the Firebase token and starts a Musafir session. Each user profile is also saved
+to Firestore under `users/{uid}`.
+
+- The web config in `frontend/src/lib/firebase.ts` is public by design.
+- The service account key is a secret. Put it at `backend/secrets/firebase-service-account.json` (git ignored).
+  Without it, sign in still works but profiles are not saved to Firestore.
+- Firestore needs a database created once in the Firebase console (Build > Firestore Database > Create database).

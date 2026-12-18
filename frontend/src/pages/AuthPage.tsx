@@ -35,7 +35,7 @@ const inputCls = (bad: boolean) => cn(
 )
 
 export default function AuthPage({ mode }: { mode: Mode }) {
-  const { login, signup } = useAuth()
+  const { login, signup, google } = useAuth()
   const nav = useNavigate()
   const loc = useLocation()
   const from = (loc.state as { from?: string } | null)?.from ?? '/'
@@ -94,18 +94,31 @@ export default function AuthPage({ mode }: { mode: Mode }) {
     }
   }
 
+  async function withGoogle() {
+    setServerErr(null)
+    setBusy(true)
+    try {
+      await google()
+      nav(from, { replace: true })
+    } catch (err) {
+      setServerErr(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const strength = passwordStrength(pw)
 
   return (
     <div className="flex min-h-full flex-col bg-white lg:flex-row">
       {/* left: brand panel */}
-      <aside className="relative flex min-h-[220px] items-end overflow-hidden bg-black px-8 py-10 text-white lg:min-h-screen lg:w-1/2 lg:px-14 lg:py-14">
+      <aside className="relative flex min-h-[220px] items-center justify-center overflow-hidden bg-black px-8 py-10 text-white lg:min-h-screen lg:w-1/2 lg:px-14 lg:py-14">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.18]"
           style={{ background: 'radial-gradient(60% 50% at 30% 20%, #ffffff 0%, transparent 60%)' }} />
         <svg aria-hidden viewBox="0 0 800 200" className="pointer-events-none absolute left-0 top-0 h-40 w-full rotate-180 opacity-[0.12] lg:h-64" preserveAspectRatio="none">
           <path d="M0 200 L120 90 L190 140 L300 40 L410 130 L500 70 L610 150 L700 60 L800 120 L800 200 Z" fill="#fff" />
         </svg>
-        <div className="relative">
+        <div className="relative mx-auto flex flex-col items-center text-center">
           <p className="text-xs font-medium uppercase tracking-[0.3em] text-neutral-400">Trip planner for Pakistan</p>
           <h1 className="mt-3 text-6xl font-semibold tracking-tight sm:text-7xl lg:text-8xl">Musafir</h1>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-neutral-400">
@@ -134,7 +147,21 @@ export default function AuthPage({ mode }: { mode: Mode }) {
             </div>
           )}
 
-          <form noValidate onSubmit={submit} className="mt-7 space-y-4">
+          <button type="button" onClick={withGoogle} disabled={busy}
+            className="mt-7 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-neutral-300 bg-white text-[15px] font-medium text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-60">
+            <svg aria-hidden viewBox="0 0 48 48" className="size-5">
+              <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+              <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+              <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
+              <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+            </svg>
+            Continue with Google
+          </button>
+          <div className="my-5 flex items-center gap-3 text-xs text-neutral-400">
+            <span className="h-px flex-1 bg-neutral-200" />or use your email<span className="h-px flex-1 bg-neutral-200" />
+          </div>
+
+          <form noValidate onSubmit={submit} className="space-y-4">
             {isUp && (
               <Field id="f-name" label="Full name" error={show('name')}>
                 <input id="f-name" ref={firstRef} autoComplete="name" maxLength={60} value={name}
@@ -215,7 +242,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
           </form>
 
           <p className="mt-8 text-center text-xs leading-relaxed text-neutral-400">
-            Passwords are hashed with PBKDF2 and never stored in plain text.
+            Sign in is handled by Firebase. Your password is never stored by Musafir.
           </p>
         </div>
       </main>
