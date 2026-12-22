@@ -675,7 +675,7 @@ assert len(NOTES) == len(prs.slides), (len(NOTES), len(prs.slides))
 for sl_, note in zip(prs.slides, NOTES):
     sl_.notes_slide.notes_text_frame.text = note
 
-out = os.path.join(HERE, "Musafir_Presentation.pptx")
+out = os.path.join(HERE, "Musafir_Presentation_long.pptx")
 prs.save(out)
 print("saved", out, len(prs.slides), "slides")
 print("\n".join(WARN) if WARN else "no overflow warnings")
