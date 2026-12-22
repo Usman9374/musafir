@@ -14,6 +14,16 @@ Double-click **`run.bat`** in the repo root. It checks for Python 3.10+ and Node
 
 On first visit, create an account on the sign-up page. The **Ask Musafir** button (bottom right) is a quick-answer chat for Pakistan travel questions; it understands slang and Roman Urdu, refuses anything off-topic, and never changes your trips.
 
+## Deploy on Render
+
+The `Dockerfile` builds the frontend and serves it from the backend, so the whole app is one web service.
+
+1. In the Render dashboard choose **New > Blueprint** and pick this repo. `render.yaml` sets up the service.
+2. Fill in `GROQ_API_KEY` and `GEMINI_API_KEY`. `FIREBASE_CREDENTIALS_JSON` (the whole service account JSON) is optional and only needed to save profiles to Firestore.
+3. For Google sign in, add the service's `onrender.com` domain in Firebase console > Authentication > Settings > Authorized domains.
+
+On the free plan the service sleeps after 15 minutes without traffic (the next visit takes about a minute), and its disk is wiped on each restart, so saved trips and preferences are lost.
+
 ## Backend quick start
 
 ```bash

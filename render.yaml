@@ -1,0 +1,16 @@
+# Render blueprint: one free web service that serves both the app and the API.
+services:
+  - type: web
+    name: musafir
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      # secrets: Render asks for these in the dashboard, they are never stored in the repo
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false

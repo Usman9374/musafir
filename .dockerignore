@@ -1,0 +1,13 @@
+# keep secrets and local files out of the image
+**/.env
+**/.env.*
+!**/.env.example
+backend/secrets
+**/*firebase-adminsdk*.json
+backend/data/*
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+frontend/dist
+.git
