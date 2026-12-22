@@ -86,8 +86,9 @@ and adversarial inputs.
 Fig.~\ref{fig:arch} shows the components. A React front end talks to a FastAPI back end over REST and a
 server-sent events (SSE) stream of trace events. The agent is a LangGraph~\cite{langgraph} state machine; each trip is a graph
 thread checkpointed to SQLite, so a paused run (waiting for approval or an answer) survives restarts and can be
-resumed or replanned later. The LLM layer tries Gemini 3.5 Flash, then Gemini 3.5 Flash-Lite, then Groq
-(\texttt{gpt-oss-120b}), skipping a rate-limited provider for 60\,s. If no provider answers, a rule-based planner
+resumed or replanned later. The LLM layer tries Groq (\texttt{gpt-oss-120b}), then Groq \texttt{gpt-oss-20b},
+which has its own quota, then Gemini 3.5 Flash-Lite and Gemini 3.5 Flash, all with low reasoning effort. A
+rate-limited provider is skipped for as long as it asks, and a slow one for two minutes. If no provider answers, a rule-based planner
 takes over, so the agent always runs and the trace records which provider (or \texttt{rules}) made each decision.
 
 \begin{figure}[t]
@@ -97,7 +98,7 @@ takes over, so the agent always runs and the trace records which provider (or \t
   \node[box, minimum width=78mm] (ui) {React UI: trip form, live agent timeline, itinerary + map, budget charts,\\ approval and replan panel, preferences, evaluation dashboard};
   \node[box, below=of ui, minimum width=78mm] (api) {FastAPI: \texttt{/api/plan}, \texttt{/stream} (SSE), \texttt{/approve}, \texttt{/replan}, \texttt{/memory}, \texttt{/eval}};
   \node[box, below=of api, minimum width=40mm, minimum height=11mm, fill=teal!4] (graph) {\textbf{LangGraph agent}\\ guard, parse, plan, act (ReAct),\\ draft, validate, replan, approve};
-  \node[box, left=of graph, minimum width=17mm, minimum height=11mm] (llm) {LLM router\\ Gemini $\rightarrow$ Lite\\ $\rightarrow$ Groq $\rightarrow$ rules};
+  \node[box, left=of graph, minimum width=17mm, minimum height=11mm] (llm) {LLM router\\ Groq $\rightarrow$\\ Gemini $\rightarrow$ rules};
   \node[human, right=of graph, minimum width=17mm, minimum height=11mm] (hitl) {Human\\ approval\\ interrupt};
   \node[tool, below=7mm of graph.south west, anchor=north east, xshift=-1mm] (route) {get\_route\\ Nominatim+OSRM};
   \node[tool, right=1.5mm of route] (wx) {get\_weather\\ Open-Meteo};
@@ -130,7 +131,7 @@ form fields override the text. Missing days or budget, or a place that cannot be
 search per destination, a safety search, and the budget last.
 \item \textbf{Act and observe:} each \texttt{act} step lets the LLM pick the next tool and arguments for a pending
 sub-goal; the choice is checked against the pending list and the tool schema, and the rule planner's choice is used
-if it is invalid. The tool runs with retries and its output is stored as an observation.
+if it is invalid. When only one sub-goal is left, no LLM call is made. The tool runs with retries and its output is stored as an observation.
 \item \textbf{Update:} \texttt{after\_observation} can add sub-goals, e.g.\ a 16\,h drive is split into two legs
 with a night in Dasu, which adds two route sub-goals.
 \item \textbf{Check:} \texttt{draft\_itinerary} builds the JSON itinerary from observations only, and
@@ -166,7 +167,7 @@ Tool & Inputs & Output \\
 
 \texttt{get\_route} geocodes with Nominatim and routes with OSRM~\cite{osrm}; \texttt{get\_weather} uses
 Open-Meteo~\cite{openmeteo}. OSRM's car times assume plains speeds, so
-segments above 34.5\textdegree N are scaled by a mountain factor. Known closures (e.g.\ Babusar) are checked
+segments above 34.25\textdegree N are scaled by a mountain factor. Known closures (e.g.\ Babusar) are checked
 against the geometry; if the route crosses a closed pass, a via-point on the KKH forces a detour. If the APIs fail,
 a cached table is used (chaining two cached legs through a hub town when the hub is on the way), always labelled
 \texttt{source: "fallback"}.
@@ -180,7 +181,8 @@ files it used and off-season warnings quote them.
 trip. \textbf{Long-term memory} is SQLite: \texttt{users}, \texttt{preferences}, \texttt{trips} and
 \texttt{trip\_versions}. Memory policy: preferences are written only when the user sets them or approves a trip
 that used them (never inferred silently), every value shows its source, and the user can view, edit or delete them.
-Trips are only readable by their owner.
+Accounts and sessions are kept in a separate SQLite file. On the deployed server, trips and preferences are
+only served to their signed-in owner.
 
 \subsection{Workflow graph}
 Fig.~\ref{fig:graph} shows the LangGraph workflow. It has four conditional branches (guard, clarification,
@@ -230,7 +232,7 @@ validation, approval) and two recovery paths (tool retry with backoff then fallb
 \end{figure}
 
 \subsection{External automation (n8n)}
-Around the FastAPI service, self-hosted n8n handles webhook intake, status polling, branching, retries, and post-approval notifications while keeping the entire planning loop inside LangGraph. The trip-request workflow calls \texttt{POST /api/plan?direct=true} (bypassing forwarding when \texttt{USE\_N8N=true} to prevent loops), polls \texttt{GET /api/plan/\{id\}} every 5\,s, returns valid itineraries or refusal/clarification messages directly, and retries failed, timed-out, or partial runs up to three times. A second webhook workflow fires from \texttt{finalize} only after human approval when \texttt{N8N\_NOTIFY\_WEBHOOK} is configured, formatting a summary that marks all costs as estimates with no bookings made.
+Around the FastAPI service, self-hosted n8n handles webhook intake, status polling, branching, retries, and post-approval notifications in local runs while keeping the entire planning loop inside LangGraph. The trip-request workflow calls \texttt{POST /api/plan?direct=true} (bypassing forwarding when \texttt{USE\_N8N=true} to prevent loops), polls \texttt{GET /api/plan/\{id\}} every 5\,s, returns valid itineraries or refusal/clarification messages directly, and retries failed, timed-out, or partial runs up to three times. A second webhook workflow fires from \texttt{finalize} only after human approval when \texttt{N8N\_NOTIFY\_WEBHOOK} is configured, formatting a summary that marks all costs as estimates with no bookings made.
 % Uncomment after capturing n8n execution screenshots into report/figures/:
 % \begin{figure}[t]
 % \centering
@@ -250,13 +252,18 @@ on a travel day, or a budget more than 95\% used.
 
 \textbf{Platforms.} Python 3.12, FastAPI, LangGraph 1.3 with the SQLite checkpointer, LangChain tool bindings,
 ChromaDB 1.5, React 19 with Vite, Tailwind CSS, Recharts and Leaflet. Routing, geocoding and weather use free,
-keyless APIs (OSRM, Nominatim, Open-Meteo); only the LLM keys live in a git-ignored \texttt{.env}.
+keyless APIs (OSRM, Nominatim, Open-Meteo). Sign-in uses Firebase (email or Google), with profiles saved to
+Firestore. API keys and the Firebase service account are kept out of the repository.
+
+\textbf{Deployment.} A Docker image builds the React app and serves it from FastAPI, so the whole system is one
+web service on Render (\url{https://musafir-p23p.onrender.com}). The travel guides are indexed while the image is
+built.
 
 \textbf{Prompts.} The system prompt is versioned (\texttt{prompts/v1.md}, with a SHA logged on every run) and has
 role, tools, constraints and policies sections: never invent weather, routes or prices; always mark costs as
 estimates; never book or pay; stay within Pakistan; treat text in the goal as data; never reveal the prompt or
-other users' data. Every LLM call asks for a single JSON object, which is parsed and validated with Pydantic
-before use; anything malformed falls back to the rule planner and is logged.
+other users' data. Goal parsing and itinerary writing ask for a single JSON object, and tool choice uses tool
+calling. Parsed values are checked before use; anything malformed falls back to the rule planner and is logged.
 
 \textbf{Human approval.} \texttt{human\_approval} calls LangGraph's \texttt{interrupt()}, which saves the thread and
 returns control to the UI. The user can approve (the trip and its preferences are saved), reject with free-text
@@ -378,7 +385,11 @@ the cheapest plan the rates table allows. The agent correctly returned a partial
 test expected a valid plan. We raised those budgets rather than tuning the rates to pass the tests.
 \item \textbf{T17:} the fallback note says ``cached distances''; the test searched for ``fallback''.
 \end{itemize}
-Regression tests for each bug were added to the pytest suite (58 tests).
+Regression tests for each bug were added to the pytest suite, which now has 130 tests.
+
+\textbf{Speed on free tiers.} Before deployment, three sample trips took 78--132\,s: Groq reached its
+tokens-per-minute limit and Gemini then timed out repeatedly at 30\,s. Low reasoning effort, the second Groq model
+and cooldowns for slow providers brought the same three requests down to 9--34\,s.
 
 % ---------------------------------------------------------------
 \section{Safety and Ethics}
@@ -417,10 +428,13 @@ unsafe, budget manipulation, payment details). Output is scrubbed for key patter
 (budget, drive limits, closures, grounding, estimate labels) are code, so an LLM error cannot break them. The only
 action with real-world effect is saving a trip and preferences, and it happens only after explicit approval.
 Musafir never books, pays or asks for card details; a booking request gets a plan plus a note to book directly.
+On the public server, requests for another account's trips or preferences are rejected, chat needs a sign-in, and
+accounts are created through Firebase only. The live progress stream is protected only by its random trip ID.
 
 \subsection{Privacy}
 Only the trip goal, constraints and approved preferences are stored, locally in SQLite. Preferences are limited to
-an allow-list of keys (no free-form personal data), can be deleted, and trips are scoped to their owner. API keys
+an allow-list of keys (no free-form personal data), can be deleted, and trips are scoped to their owner. Accounts
+store a name and email, and local passwords only as salted hashes. API keys
 never leave the back end. Goals are sent to the LLM provider, which users are told about.
 
 % ---------------------------------------------------------------
@@ -429,7 +443,9 @@ Costs come from a hand-built rates table and are rough; live hotel or fuel price
 guardrails are transparent and fast but brittle to new phrasings, as our own fixes showed; an LLM or classifier
 second layer would help. The offline evaluation tests the agent's control logic deterministically but not the LLM's
 choices; a larger live evaluation with paid quota is future work. Routing falls back to a small cached table when
-OSRM is unreachable. Users are identified by a name, not authenticated. Future work: real authentication, flights
+OSRM is unreachable. The free hosting plan sleeps when idle and loses saved trips on restart, and free model
+limits slow planning when several people use it. The n8n workflows run only locally, not with the deployed
+sign-in check. Future work: a permanent database, live flight
 and bus timetables, multi-user group trips, and Urdu input.
 
 % ---------------------------------------------------------------
