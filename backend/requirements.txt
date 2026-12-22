@@ -15,3 +15,5 @@ python-dotenv==1.2.4
 requests==2.34.2
 sse-starlette==3.7.1
 uvicorn[standard]==0.56.0
+# chromadb needs this; tokenizers 1.0 breaks its embedding model
+tokenizers==0.23.3

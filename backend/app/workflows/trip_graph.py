@@ -257,7 +257,8 @@ def act(state: TripState, config: RunnableConfig) -> dict:
         evs.append(event(tid, "limit", "act", f"step limit {limit} reached"))
         state = {**state, "sub_goals": goals}
     choice, args, meta = planner.choose_next_tool({**state, "sub_goals": goals, "observations": obs})
-    evs += llm_events(tid, "act", meta)
+    if not meta.get("skipped"):
+        evs += llm_events(tid, "act", meta)
     llm_calls += meta.get("provider", "rules") != "rules"
     if meta.get("llm_tool"):
         evs.append(event(tid, "thought", "act",

@@ -50,27 +50,33 @@ def _gemini_factory(s: Settings, model: str) -> ProviderFactory:
     def make() -> BaseChatModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
+        # Gemini 3 thinks at length by default, which ran past the request timeout
+        extra = {"thinking_level": "low"} if model.startswith("gemini-3") else {}
         return ChatGoogleGenerativeAI(
             model=model,
             google_api_key=s.gemini_api_key,
             timeout=s.llm_timeout_seconds,
             max_retries=0,
             temperature=0.3,
+            **extra,
         )
 
     return make
 
 
-def _groq_factory(s: Settings) -> ProviderFactory:
+def _groq_factory(s: Settings, model: str) -> ProviderFactory:
     def make() -> BaseChatModel:
         from langchain_groq import ChatGroq
 
+        # less reasoning means faster answers and far fewer of the free tier's tokens
+        extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
         return ChatGroq(
-            model=s.groq_model,
+            model=model,
             api_key=s.groq_api_key,
             timeout=s.llm_timeout_seconds,
             max_retries=0,
             temperature=0.3,
+            **extra,
         )
 
     return make
@@ -89,18 +95,25 @@ class LLMClient:
                     gemini_providers.append(("gemini-lite", s.gemini_fallback_model,
                                              _gemini_factory(s, s.gemini_fallback_model)))
             if s.groq_api_key:
-                groq_providers.append(("groq", s.groq_model, _groq_factory(s)))
+                groq_providers.append(("groq", s.groq_model, _groq_factory(s, s.groq_model)))
+                # each Groq model has its own per-minute token quota
+                if s.groq_fallback_model and s.groq_fallback_model != s.groq_model:
+                    groq_providers.append(("groq-fallback", s.groq_fallback_model,
+                                           _groq_factory(s, s.groq_fallback_model)))
             pref = (s.llm_provider or "groq").strip().lower()
             if pref == "groq":
                 providers = groq_providers
             elif pref == "gemini":
                 providers = gemini_providers + groq_providers
             else:
-                providers = groq_providers + gemini_providers
+                # flash-lite answers much faster than flash and has a larger free quota
+                providers = groq_providers + sorted(gemini_providers, key=lambda p: p[0] != "gemini-lite")
         self.providers = providers
         self._cache: dict[str, BaseChatModel] = {}
-        # provider -> time until which it is skipped after a rate-limit (free tiers reset per minute)
+        # provider -> time until which it is skipped after a rate limit (free tiers reset per minute)
         self._cooldown: dict[str, float] = {}
+        # same for timeouts and outages, but these are still tried if nothing else is left
+        self._slow: dict[str, float] = {}
 
     @property
     def available(self) -> bool:
@@ -120,7 +133,8 @@ class LLMClient:
             raise LLMUnavailable("no LLM key configured")
         attempts: list[dict] = []
         now = time.monotonic()
-        ready = [p for p in self.providers if self._cooldown.get(p[0], 0) <= now]
+        allowed = [p for p in self.providers if self._cooldown.get(p[0], 0) <= now]
+        ready = [p for p in allowed if self._slow.get(p[0], 0) <= now] or allowed
         if not ready:
             raise LLMUnavailable("all providers in rate-limit cooldown")
         for name, model_name, factory in ready:
@@ -140,7 +154,9 @@ class LLMClient:
                 )
                 log.warning("llm provider %s failed: %s", name, _short(exc))
                 if _is_rate_limit(exc):
-                    self._cooldown[name] = time.monotonic() + RATE_LIMIT_COOLDOWN_S
+                    self._cooldown[name] = time.monotonic() + _retry_after(exc)
+                elif _is_unavailable(exc):
+                    self._slow[name] = time.monotonic() + UNAVAILABLE_COOLDOWN_S
         raise LLMUnavailable(f"all providers failed: {attempts}")
 
     def invoke_json(self, system: str, user: str) -> tuple[dict, LLMResult]:
@@ -180,6 +196,21 @@ def extract_json(text: str) -> dict:
 
 
 RATE_LIMIT_COOLDOWN_S = 60.0
+UNAVAILABLE_COOLDOWN_S = 120.0
+
+
+def _retry_after(exc: Exception) -> float:
+    """Seconds to wait, from a message like "try again in 1m2.5s"; a minute if it doesn't say."""
+    m = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", str(exc), re.I)
+    if not m or not any(m.groups()):
+        return RATE_LIMIT_COOLDOWN_S
+    h, mins, secs = (float(g or 0) for g in m.groups())
+    return h * 3600 + mins * 60 + secs + 1
+
+
+def _is_unavailable(exc: Exception) -> bool:
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(k in text for k in ("timeout", "timed out", "deadline", "503", "504", "unavailable"))
 
 
 def _is_rate_limit(exc: Exception) -> bool:

@@ -877,6 +877,10 @@ def _obs_summary(obs: dict) -> str:
     return "\n".join(lines) or "none yet"
 
 
+class _NoChoice(Exception):
+    pass
+
+
 def choose_next_tool(state: dict) -> tuple[dict, dict, dict]:
     """Returns (sub_goal, args_to_use, meta). The LLM picks; the rules check and fall back."""
     pending = [g for g in state["sub_goals"] if g["status"] == "pending"]
@@ -887,6 +891,8 @@ def choose_next_tool(state: dict) -> tuple[dict, dict, dict]:
     choice = candidates[0]
     llm_args: dict | None = None
     try:
+        if len(candidates) == 1:
+            raise _NoChoice
         system, _, _ = load_prompt()
         c = state["constraints"]
         msg = (
@@ -914,6 +920,8 @@ def choose_next_tool(state: dict) -> tuple[dict, dict, dict]:
         else:
             meta["accepted"] = False
             meta["rejected_reason"] = "no tool call returned"
+    except _NoChoice:
+        meta["skipped"] = True  # only one sub-goal left, so no need to spend an LLM call
     except LLMUnavailable as exc:
         meta["llm_error"] = str(exc)[:200]
     except Exception as exc:

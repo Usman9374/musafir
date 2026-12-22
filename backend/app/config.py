@@ -24,9 +24,14 @@ class Settings(BaseSettings):
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
     groq_model: str = "openai/gpt-oss-120b"
 
-    llm_timeout_seconds: float = 30.0
+    groq_fallback_model: str = "openai/gpt-oss-20b"
+
+    llm_timeout_seconds: float = 20.0
     http_timeout_seconds: float = 15.0
     musafir_data_dir: str = "data"
+
+    # set on public deployments: every user_id must belong to the signed in caller
+    require_auth: bool = False
 
     # agent limits
     max_agent_steps: int = 8

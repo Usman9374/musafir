@@ -367,7 +367,7 @@ def test_llm_provider_groq_ignores_gemini(monkeypatch):
     get_settings.cache_clear()
     try:
         c = LLMClient()
-        assert [p[0] for p in c.providers] == ["groq"]
+        assert [p[0] for p in c.providers] == ["groq", "groq-fallback"]
         assert get_settings().has_llm is True
     finally:
         get_settings.cache_clear()
