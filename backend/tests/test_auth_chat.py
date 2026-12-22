@@ -139,3 +139,35 @@ def test_firebase_rejects_bad_token(client, monkeypatch):
     monkeypatch.setattr(firebase, "enabled", lambda: True)
     monkeypatch.setattr(firebase, "verify_id_token", boom)
     assert client.post("/api/auth/firebase", json={"id_token": "x" * 40}).status_code == 401
+
+
+def test_require_auth_blocks_other_accounts(tmp_data_dir, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import app.auth as auth_mod
+    from app.config import get_settings
+    from app.main import app
+
+    monkeypatch.setattr(auth_mod, "_store", None)
+    store = auth_mod.get_auth_store()
+    a = store.signup("a@example.com", "Ana", "trip4hunza")
+    b = store.signup("b@example.com", "Bilal", "trip4skardu")
+    mine = {"Authorization": f"Bearer {store.create_session(a)}"}
+    monkeypatch.setenv("REQUIRE_AUTH", "true")
+    get_settings.cache_clear()
+    client = TestClient(app)
+    for path in ("/api/trips", "/api/memory/preferences"):
+        assert client.get(path, params={"user_id": a["user_id"]}, headers=mine).status_code == 200
+        assert client.get(path, params={"user_id": b["user_id"]}, headers=mine).status_code == 403
+        assert client.get(path, params={"user_id": b["user_id"]}).status_code == 401
+    assert client.post("/api/chat", json={"message": "hunza weather"}).status_code == 401
+    assert client.post("/api/auth/signup", json={"name": "Cy", "email": "c@example.com",
+                                                 "password": "trip4swat"}).status_code == 403
+
+
+def test_retry_after_reads_the_providers_hint():
+    from app.llm import _retry_after
+
+    assert _retry_after(RuntimeError("429 Please try again in 7.5s.")) == 8.5
+    assert _retry_after(RuntimeError("429 try again in 1m2s")) == 63
+    assert _retry_after(RuntimeError("429 quota")) == 60

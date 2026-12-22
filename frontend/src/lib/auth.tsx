@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
 } from 'firebase/auth'
 import { ApiError } from './api'
+import { clearToken, getToken, setToken } from './session'
 import { firebaseAuth, googleProvider } from './firebase'
 
 export interface Account {
@@ -11,10 +12,6 @@ export interface Account {
   name: string
   created_at: string
 }
-
-const TOKEN_KEY = 'musafir.token'
-
-export const getToken = () => localStorage.getItem(TOKEN_KEY)
 
 async function authReq<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
@@ -110,7 +107,7 @@ const FB_MESSAGES: Record<string, string> = {
   'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
   'auth/network-request-failed': "Can't reach the internet. Check your connection and try again.",
   'auth/popup-blocked': 'Your browser blocked the Google pop-up. Allow pop-ups for this site and try again.',
-  'auth/unauthorized-domain': 'This address is not allowed for Google sign in. Open the app at http://localhost:5173.',
+  'auth/unauthorized-domain': 'Google sign in is not enabled for this web address yet. Use email and password instead.',
   'auth/operation-not-allowed': 'This sign in method is switched off in Firebase.',
   'auth/user-disabled': 'This account has been disabled.',
 }
@@ -143,12 +140,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getToken()) { setReady(true); return }
     authReq<Account>('/api/auth/me')
       .then(setUser)
-      .catch((e) => { if (e instanceof ApiError && e.status === 401) localStorage.removeItem(TOKEN_KEY) })
+      .catch((e) => { if (e instanceof ApiError && e.status === 401) clearToken() })
       .finally(() => setReady(true))
   }, [])
 
   const finish = (r: { token: string; user: Account }) => {
-    localStorage.setItem(TOKEN_KEY, r.token)
+    setToken(r.token)
     setUser(r.user)
   }
 
@@ -198,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try { await authReq('/api/auth/logout', { method: 'POST' }) } catch { /* sign out locally anyway */ }
     try { await signOut(firebaseAuth) } catch { /* ignore */ }
-    localStorage.removeItem(TOKEN_KEY)
+    clearToken()
     setUser(null)
   }, [])
 

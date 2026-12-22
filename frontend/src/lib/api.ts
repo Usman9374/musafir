@@ -1,3 +1,4 @@
+import { expireSession, getToken } from './session'
 import type { EvalResults, Health, PlanView, Preference, TraceEvent, TripSummary } from './types'
 
 export class ApiError extends Error {
@@ -10,14 +11,20 @@ export class ApiError extends Error {
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
+  const token = getToken()
   try {
     res = await fetch(path, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init?.headers,
+      },
     })
   } catch {
-    throw new ApiError(0, 'Cannot reach the Musafir backend. Is it running on port 8000?')
+    throw new ApiError(0, "Can't reach the Musafir server. Check your connection and try again.")
   }
+  if (res.status === 401) expireSession()
   if (!res.ok) {
     let msg = res.statusText
     try {

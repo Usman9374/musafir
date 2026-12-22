@@ -236,11 +236,20 @@ def current_user(authorization: str | None) -> dict:
     return user
 
 
+def authorize(user_id: str, authorization: str | None) -> None:
+    """On a public deployment (REQUIRE_AUTH), a user_id may only be used by its signed in owner."""
+    if get_settings().require_auth and current_user(authorization)["user_id"] != user_id:
+        raise HTTPException(403, "That belongs to another account.")
+
+
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/signup")
 def signup(body: SignupBody) -> dict:
+    # public servers create accounts through Firebase only; this route proves nothing about the email
+    if get_settings().require_auth:
+        raise HTTPException(403, "Create your account from the sign up page.")
     try:
         check_password(body.password, body.email, body.name)
     except ValueError as exc:

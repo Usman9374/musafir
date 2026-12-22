@@ -39,7 +39,7 @@ export default function Layout() {
 
       {health.error && (
         <div className="mx-5 mt-3 rounded-xl bg-red-50 px-4 py-2 text-center text-sm text-red-800">
-          Can't reach the server. Make sure the backend is running.
+          Can't reach the server. It may be waking up, so wait a minute and reload.
         </div>
       )}
 

@@ -54,8 +54,13 @@ export default function Memory() {
 
   async function remove(key?: string) {
     if (!key && !confirm('Delete all your saved preferences?')) return
-    await api.deletePreference(userId, key)
-    prefs.reload()
+    setErr(null)
+    try {
+      await api.deletePreference(userId, key)
+      prefs.reload()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    }
   }
 
   return (

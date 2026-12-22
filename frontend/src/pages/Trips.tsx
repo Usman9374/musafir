@@ -13,7 +13,12 @@ export default function Trips() {
 
   async function remove(id: string) {
     if (!confirm('Delete this trip? You can\'t undo this.')) return
-    await api.deleteTrip(id, userId)
+    try {
+      await api.deleteTrip(id, userId)
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e))
+      return
+    }
     if (localStorage.getItem('musafir.lastTrip') === id) localStorage.removeItem('musafir.lastTrip')
     trips.reload()
   }

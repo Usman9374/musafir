@@ -28,6 +28,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from pydantic import BaseModel, Field, field_validator
 
 from app.agents.guardrails import OFF_TOPIC, UNSAFE, _match, check_input, scrub_output
+from app.config import get_settings
 from app.llm import LLMUnavailable, get_llm
 
 log = logging.getLogger("musafir.chat")
@@ -173,4 +174,6 @@ def chat(body: ChatBody, authorization: str | None = Header(None)) -> dict:
         user = get_auth_store().user_for_token(token)
         if user:
             who = user["user_id"]
+    if who == "anon" and get_settings().require_auth:
+        raise HTTPException(401, "Your session has expired. Sign in again.")
     return answer(body, who)

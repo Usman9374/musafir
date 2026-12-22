@@ -7,13 +7,14 @@ import logging
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParam, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
 from app.agents.prompts import load_prompt
+from app.auth import authorize
 from app.auth import router as auth_router
 from app.chat import router as chat_router
 from app.config import BACKEND_DIR, get_settings
@@ -77,6 +78,21 @@ def _check_owner(tid: str, user_id: str | None) -> None:
         raise HTTPException(404, "trip not found")
 
 
+def _trip_owner(tid: str = TripId, authorization: str | None = Header(None)) -> None:
+    """Guard for routes addressed by trip id."""
+    if not get_settings().require_auth:
+        return
+    runner = get_runner()
+    values = runner.graph.get_state(runner._config(tid)).values
+    if not values:
+        raise HTTPException(404, "trip not found")
+    authorize(values.get("user_id", "demo"), authorization)
+
+
+Owner = [Depends(_trip_owner)]
+Auth = Header(None, alias="Authorization")
+
+
 @app.get("/health")
 def health() -> dict:
     s = get_settings()
@@ -100,7 +116,8 @@ def list_tools() -> list[dict]:
 
 
 @app.post("/api/plan")
-def start_plan(body: PlanRequest, direct: bool = Query(False)) -> dict:
+def start_plan(body: PlanRequest, direct: bool = Query(False), authorization: str | None = Auth) -> dict:
+    authorize(body.user_id, authorization)
     s = get_settings()
     if s.use_n8n and s.n8n_trip_webhook and not direct:
         payload = body.model_dump(exclude_none=True)
@@ -123,13 +140,13 @@ def start_plan(body: PlanRequest, direct: bool = Query(False)) -> dict:
     return out
 
 
-@app.get("/api/plan/{tid}")
+@app.get("/api/plan/{tid}", dependencies=Owner)
 def get_plan(tid: str = TripId, user_id: str | None = OptUserId) -> dict:
     _check_owner(tid, user_id)
     return _view(tid)
 
 
-@app.get("/api/plan/{tid}/trace")
+@app.get("/api/plan/{tid}/trace", dependencies=Owner)
 def get_trace(tid: str = TripId) -> list[dict]:
     _view(tid)
     return get_runner().trace(tid)
@@ -168,7 +185,7 @@ async def stream(request: Request, tid: str = TripId, since: int = Query(0, ge=0
     return EventSourceResponse(gen())
 
 
-@app.post("/api/plan/{tid}/approve")
+@app.post("/api/plan/{tid}/approve", dependencies=Owner)
 def approve(body: ApproveRequest, tid: str = TripId) -> dict:
     try:
         get_runner().resume(tid, {"action": body.action, "feedback": body.feedback}, expect="approval", sync=body.sync)
@@ -179,7 +196,7 @@ def approve(body: ApproveRequest, tid: str = TripId) -> dict:
     return _view(tid)
 
 
-@app.post("/api/plan/{tid}/clarify")
+@app.post("/api/plan/{tid}/clarify", dependencies=Owner)
 def clarify(body: ClarifyRequest, tid: str = TripId) -> dict:
     try:
         get_runner().resume(tid, {"answer": body.answer}, expect="clarification", sync=body.sync)
@@ -190,7 +207,7 @@ def clarify(body: ClarifyRequest, tid: str = TripId) -> dict:
     return _view(tid)
 
 
-@app.post("/api/plan/{tid}/replan")
+@app.post("/api/plan/{tid}/replan", dependencies=Owner)
 def replan(body: ReplanRequest, tid: str = TripId) -> dict:
     change = body.model_dump(exclude_none=True, exclude={"sync", "note"})
     if not change:
@@ -205,35 +222,44 @@ def replan(body: ReplanRequest, tid: str = TripId) -> dict:
 
 
 @app.get("/api/memory/preferences")
-def get_preferences(user_id: str = UserId) -> dict:
+def get_preferences(user_id: str = UserId, authorization: str | None = Auth) -> dict:
+    authorize(user_id, authorization)
+    return _preferences(user_id)
+
+
+def _preferences(user_id: str) -> dict:
     return {"user_id": user_id, "preferences": get_store().get_preferences_detailed(user_id),
             "allowed_keys": sorted(ALLOWED_PREFS)}
 
 
 @app.put("/api/memory/preferences")
-def put_preferences(body: PreferencesBody) -> dict:
+def put_preferences(body: PreferencesBody, authorization: str | None = Auth) -> dict:
+    authorize(body.user_id, authorization)
     try:
         get_store().set_preferences(body.user_id, body.preferences, source="user")
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    return get_preferences(body.user_id)
+    return _preferences(body.user_id)
 
 
 @app.delete("/api/memory/preferences")
-def delete_preferences(user_id: str = UserId, key: str | None = None) -> dict:
+def delete_preferences(user_id: str = UserId, key: str | None = None, authorization: str | None = Auth) -> dict:
+    authorize(user_id, authorization)
     if key is not None and key not in ALLOWED_PREFS:
         raise HTTPException(422, f"unknown preference key: {key}; allowed: {sorted(ALLOWED_PREFS)}")
     n = get_store().delete_preference(user_id, key)
-    return {"deleted": n, **get_preferences(user_id)}
+    return {"deleted": n, **_preferences(user_id)}
 
 
 @app.get("/api/trips")
-def trips(user_id: str = UserId) -> list[dict]:
+def trips(user_id: str = UserId, authorization: str | None = Auth) -> list[dict]:
+    authorize(user_id, authorization)
     return get_store().list_trips(user_id)
 
 
 @app.get("/api/trips/{tid}")
-def trip(tid: str = TripId, user_id: str = UserId) -> dict:
+def trip(tid: str = TripId, user_id: str = UserId, authorization: str | None = Auth) -> dict:
+    authorize(user_id, authorization)
     t = get_store().get_trip(tid)
     if not t or t["user_id"] != user_id:
         raise HTTPException(404, "trip not found")
@@ -241,7 +267,8 @@ def trip(tid: str = TripId, user_id: str = UserId) -> dict:
 
 
 @app.delete("/api/trips/{tid}")
-def delete_trip(tid: str = TripId, user_id: str = UserId) -> dict:
+def delete_trip(tid: str = TripId, user_id: str = UserId, authorization: str | None = Auth) -> dict:
+    authorize(user_id, authorization)
     n = get_store().delete_trip(tid, user_id)
     if not n:
         raise HTTPException(404, "trip not found")
@@ -257,3 +284,17 @@ def eval_results(mode: str = Query("offline", pattern="^(offline|live)$")) -> di
     if not path.exists():
         return {"available": False, "modes": modes, "message": f"No {mode} evaluation run yet."}
     return {"available": True, "modes": modes, **json.loads(path.read_text())}
+
+
+# ---- the built frontend, when present, so one server serves the whole app (keep this last)
+DIST = (BACKEND_DIR.parent / "frontend" / "dist").resolve()
+
+if (DIST / "index.html").is_file():
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "not found")
+        file = (DIST / path).resolve()
+        if path and file.is_file() and file.is_relative_to(DIST):
+            return FileResponse(file)
+        return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
